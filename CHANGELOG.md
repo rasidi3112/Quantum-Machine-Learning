@@ -25,6 +25,7 @@ A study with 30 new seeds, three datasets and a protocol committed before the ma
 - Depolarizing noise with density matrices, and kernel diagnostics that need no trained SVM.
 - Nadeau–Bengio corrected t-test, Holm correction and equivalence tests.
 - Literature review with verified references, and material for a revised paper in `paper/`.
+- Scores of the unchanged v1 kernel pipeline, which explain the F1 and ROC-AUC values of the old paper.
 
 ### Changed
 

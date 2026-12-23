@@ -186,6 +186,9 @@ models on seed 2001. Only pass or fail was shown. The tests now use other seeds.
    [environment.json](../results/study/environment.json) were updated to the new hashes. The protocol was
    pushed together with the results. The order of the commits shows that it came first, but the push time
    on GitHub does not prove it.
+6. *After the first study (post hoc):* the table of tuned values shows how much tuning accuracy is lost
+   without a value at the edge of its grid. The Bayes accuracy is integrated instead of estimated from
+   samples, which changes it on circles from 83.7% to <!--n:bayes/circles-->83.4%<!--/n-->. No test depends on either.
 
 ## 11. Confirmation run
 
