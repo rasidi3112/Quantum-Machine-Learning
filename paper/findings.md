@@ -33,7 +33,7 @@ Accuracy in percent, mean ± standard deviation [tables/main_results.csv]:
 <!--/t-->
 
 The optimal classifier reaches <!--n:bayes/moons-->94.3%<!--/n--> on moons and
-<!--n:bayes/circles-->83.7%<!--/n--> on circles, so the best models are close to the ceiling.
+<!--n:bayes/circles-->83.4%<!--/n--> on circles, so the best models are close to the ceiling.
 
 Primary comparisons [tables/primary_comparisons.csv, figures/primary_comparisons.pdf]:
 

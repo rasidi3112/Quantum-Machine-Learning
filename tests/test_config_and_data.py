@@ -105,7 +105,7 @@ def test_folds_partition_the_data_with_the_configured_sizes(dataset):
 
 
 def test_bayes_accuracy_bounds():
-    noisy, clean = (bayes_accuracy(DataConfig(noise=n), 5_000) for n in (0.25, 0.05))
+    noisy, clean = (bayes_accuracy(DataConfig(noise=n)) for n in (0.25, 0.05))
     assert 0.9 < noisy < 0.96
     assert clean > 0.999
 

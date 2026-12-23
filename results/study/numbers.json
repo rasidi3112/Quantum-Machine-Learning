@@ -1876,7 +1876,7 @@
   "sweep/moons/vqc/best": "0.5",
   "sweep/moons/zz-tuned/best": "0.05",
   "bayes/moons": "94.3%",
-  "bayes/circles": "83.7%",
+  "bayes/circles": "83.4%",
   "v1/accuracy": "50.0% \u00b1 0.0%",
   "v1/runs": "6",
   "v1/class0": "2",

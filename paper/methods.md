@@ -112,8 +112,8 @@ at least three values). Selected values:
 As in [section 6 of the protocol](../docs/protocol.md#6-statistics), implemented in `qml_app/stats.py`.
 For breast_cancer the variance of a mean over 30 splits is s²(1/30 + 80/278). The equivalence margin is 2
 percentage points. Cohen's d is the mean of the paired differences divided by their standard deviation.
-The Bayes accuracy compares, for 50,000 samples, the likelihood of the two noiseless curves blurred by the
-known noise.
+The Bayes accuracy is integrated numerically over the plane: at every point the class with the higher density
+wins, and the density of a class is its noiseless curve blurred by the known noise.
 
 ## Shots and gate noise
 

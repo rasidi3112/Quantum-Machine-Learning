@@ -6,7 +6,6 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 from scipy.spatial.distance import cdist
-from scipy.special import logsumexp
 from sklearn.datasets import load_breast_cancer, make_circles, make_moons
 from sklearn.decomposition import PCA
 from sklearn.model_selection import StratifiedKFold, train_test_split
@@ -124,13 +123,16 @@ def prepare_data(cfg: DataConfig, seed: int, fold: int | None = None) -> DataSpl
     return DataSplits(*(split(x[rows], y[rows]) for rows in (train, val, test)), extra)
 
 
-def bayes_accuracy(cfg: DataConfig, n_samples: int = 50_000, seed: int = 0) -> float:
-    """Accuracy of the optimal classifier for a synthetic dataset.
+def bayes_accuracy(cfg: DataConfig, resolution: int = 200) -> float:
+    """Accuracy of the optimal classifier for a synthetic dataset, by numerical integration.
 
-    It compares the likelihoods of the two noiseless curves blurred by the known noise.
+    The density of a class is its noiseless curve blurred by the known noise. The optimal
+    classifier picks the class with the higher density at every point of the plane.
     """
-    x, y = _generate(cfg, n_samples, seed)
-    points, labels = _generate(replace(cfg, noise=0.0), 400, seed)
-    log_density = -cdist(x, points, "sqeuclidean") / (2 * cfg.noise**2)
-    scores = [logsumexp(log_density[:, labels == label], axis=1) for label in (0, 1)]
-    return float(((scores[1] > scores[0]) == y).mean())
+    points, labels = _generate(replace(cfg, noise=0.0), 400, seed=0)
+    low, high = points.min(axis=0) - 6 * cfg.noise, points.max(axis=0) + 6 * cfg.noise
+    axes = [np.linspace(a, b, resolution) for a, b in zip(low, high, strict=True)]
+    grid = np.stack(np.meshgrid(*axes), axis=-1).reshape(-1, 2)
+    blurred = np.exp(-cdist(grid, points, "sqeuclidean") / (2 * cfg.noise**2))
+    densities = [blurred[:, labels == label].mean(axis=1) for label in (0, 1)]
+    return float(np.maximum(*densities).sum() / np.sum(densities))
