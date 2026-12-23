@@ -1,0 +1,10 @@
+{
+  "description": "Same VQC fits on moons with tuning seeds 9001-9003, simulated gate by gate with PennyLane and with the trained layers as one matrix. Both agree to 1e-5 per evaluation.",
+  "tasks": 50,
+  "fits": 250,
+  "identical_accuracy": 210,
+  "mean_difference": 0.00019,
+  "largest_absolute_difference": 0.096,
+  "mean_accuracy_gate_by_gate": 0.8955,
+  "mean_accuracy_matrix": 0.8957
+}

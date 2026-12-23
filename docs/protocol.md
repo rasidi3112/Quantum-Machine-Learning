@@ -169,4 +169,5 @@ kept.
    three hours. The trained layers are now applied as one matrix to encoded states that are computed once
    per fit. Outputs and gradients agree with PennyLane to 10⁻⁵ (tested), and the twelve VQC runs of the
    replication gave the same accuracies and epochs as before. Tuning was restarted from the beginning
-   after 38 of 3510 tasks. The design did not change.
+   after 50 of 3510 tasks. The design did not change. Individual fits can still differ, because training
+   amplifies rounding: see [implementation_check.json](../results/study/implementation_check.json).
