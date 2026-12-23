@@ -60,50 +60,51 @@ penalty. Every model returns a decision score, and scores of at least 0 predict 
 ## Tuning
 
 30 candidates per arm and dataset, five folds on each of the seeds 9001, 9002 and 9003, highest mean accuracy
-on held-out data. Selected values:
+on held-out data. *Edge gain* is the tuning accuracy lost without the value at the edge of a grid (grids with
+at least three values). Selected values:
 
 <!--t:tuning-->
-| Dataset | Model | Selected | Tuning accuracy | At grid edge |
-|---|---|---|---|---|
-| Moons | Hybrid VQC | feature_scale=0.2, learning_rate=0.01, patience=30 | 91.9% |  |
-| Moons | QSVM, tuned ZZ | feature_scale=0.05, regularization=10000 | 91.9% | regularization |
-| Moons | QSVM, fixed ZZ | regularization=2.395 | 58.7% |  |
-| Moons | QSVM, adaptive ZZ | alignment_steps=10, alignment_learning_rate=0.05, regularization=10000 | 89.3% | alignment_steps, regularization |
-| Moons | QSVM, tuned angle | feature_scale=0.5, regularization=10000 | 92.6% | regularization |
-| Moons | RBF-SVM | feature_scale=1, regularization=10 | 92.7% |  |
-| Moons | Logistic regression | regularization=573.6 | 86.1% |  |
-| Moons | MLP | feature_scale=2, learning_rate=0.01, patience=30 | 92.9% | feature_scale |
-| Moons | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 87.9% | learning_rate |
-| Moons | VQC, classical layer | feature_scale=2, learning_rate=0.01, patience=30 | 92.0% | feature_scale |
-| Moons | VQC, unscaled features | learning_rate=0.01, patience=30, dropout=0.3 | 73.5% | dropout |
-| Moons | VQC, linear readout | feature_scale=0.5, learning_rate=0.03, patience=30 | 91.5% | learning_rate |
-| Moons | Frozen circuit, linear readout | feature_scale=0.1, learning_rate=0.03, patience=30 | 84.0% | feature_scale, learning_rate |
-| Circles | Hybrid VQC | feature_scale=0.1, learning_rate=0.03, patience=30 | 80.9% | feature_scale, learning_rate |
-| Circles | QSVM, tuned ZZ | feature_scale=0.1, regularization=1 | 81.7% | regularization |
-| Circles | QSVM, fixed ZZ | regularization=0.2593 | 64.6% |  |
-| Circles | QSVM, adaptive ZZ | alignment_steps=100, alignment_learning_rate=0.05, regularization=1 | 81.2% | alignment_steps, regularization |
-| Circles | QSVM, tuned angle | feature_scale=2, regularization=1 | 81.6% | regularization |
-| Circles | RBF-SVM | feature_scale=1, regularization=1 | 81.7% | regularization |
-| Circles | Logistic regression | regularization=0.02593 | 67.9% |  |
-| Circles | MLP | feature_scale=2, learning_rate=0.01, patience=30 | 82.3% | feature_scale |
-| Circles | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 79.9% | learning_rate |
-| Circles | VQC, classical layer | feature_scale=1, learning_rate=0.01, patience=30 | 81.5% |  |
-| Circles | VQC, unscaled features | learning_rate=0.03, patience=30, dropout=0.15 | 72.2% |  |
-| Circles | VQC, linear readout | feature_scale=0.5, learning_rate=0.03, patience=30 | 82.0% | learning_rate |
-| Circles | Frozen circuit, linear readout | feature_scale=0.2, learning_rate=0.03, patience=30 | 73.3% | learning_rate |
-| Breast cancer | Hybrid VQC | feature_scale=1, learning_rate=0.01, patience=10 | 88.1% |  |
-| Breast cancer | QSVM, tuned ZZ | feature_scale=0.1, regularization=10000 | 88.5% | regularization |
-| Breast cancer | QSVM, fixed ZZ | regularization=0.452 | 62.8% |  |
-| Breast cancer | QSVM, adaptive ZZ | alignment_steps=100, alignment_learning_rate=0.05, regularization=100 | 87.5% | alignment_steps |
-| Breast cancer | QSVM, tuned angle | feature_scale=2, regularization=10000 | 89.7% | regularization |
-| Breast cancer | RBF-SVM | feature_scale=2, regularization=10000 | 89.7% | regularization |
-| Breast cancer | Logistic regression | regularization=1000 | 88.7% | regularization |
-| Breast cancer | MLP | feature_scale=1, learning_rate=0.01, patience=30 | 89.7% |  |
-| Breast cancer | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 83.6% | learning_rate |
-| Breast cancer | VQC, classical layer | feature_scale=1, learning_rate=0.01, patience=30 | 90.3% |  |
-| Breast cancer | VQC, unscaled features | learning_rate=0.003, patience=10, dropout=0.15 | 62.6% |  |
-| Breast cancer | VQC, linear readout | feature_scale=1, learning_rate=0.03, patience=30 | 87.0% | learning_rate |
-| Breast cancer | Frozen circuit, linear readout | feature_scale=2, learning_rate=0.03, patience=10 | 76.0% | feature_scale, learning_rate |
+| Dataset | Model | Selected | Tuning accuracy | At grid edge | Edge gain (pp) |
+|---|---|---|---|---|---|
+| Moons | Hybrid VQC | feature_scale=0.2, learning_rate=0.01, patience=30 | 91.9% |  |  |
+| Moons | QSVM, tuned ZZ | feature_scale=0.05, regularization=10000 | 91.9% | regularization | 1.7 |
+| Moons | QSVM, fixed ZZ | regularization=2.395 | 58.7% |  |  |
+| Moons | QSVM, adaptive ZZ | alignment_steps=10, alignment_learning_rate=0.05, regularization=10000 | 89.3% | alignment_steps, regularization | 1.8 |
+| Moons | QSVM, tuned angle | feature_scale=0.5, regularization=10000 | 92.6% | regularization | 1.2 |
+| Moons | RBF-SVM | feature_scale=1, regularization=10 | 92.7% |  |  |
+| Moons | Logistic regression | regularization=573.6 | 86.1% |  |  |
+| Moons | MLP | feature_scale=2, learning_rate=0.01, patience=30 | 92.9% | feature_scale | 0.3 |
+| Moons | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 87.9% | learning_rate | 1.8 |
+| Moons | VQC, classical layer | feature_scale=2, learning_rate=0.01, patience=30 | 92.0% | feature_scale | 0.2 |
+| Moons | VQC, unscaled features | learning_rate=0.01, patience=30, dropout=0.3 | 73.5% | dropout | 0.4 |
+| Moons | VQC, linear readout | feature_scale=0.5, learning_rate=0.03, patience=30 | 91.5% | learning_rate | 0.2 |
+| Moons | Frozen circuit, linear readout | feature_scale=0.1, learning_rate=0.03, patience=30 | 84.0% | feature_scale, learning_rate | 1.0 |
+| Circles | Hybrid VQC | feature_scale=0.1, learning_rate=0.03, patience=30 | 80.9% | feature_scale, learning_rate | 0.2 |
+| Circles | QSVM, tuned ZZ | feature_scale=0.1, regularization=1 | 81.7% | regularization | 1.0 |
+| Circles | QSVM, fixed ZZ | regularization=0.2593 | 64.6% |  |  |
+| Circles | QSVM, adaptive ZZ | alignment_steps=100, alignment_learning_rate=0.05, regularization=1 | 81.2% | alignment_steps, regularization | 2.1 |
+| Circles | QSVM, tuned angle | feature_scale=2, regularization=1 | 81.6% | regularization | 0.2 |
+| Circles | RBF-SVM | feature_scale=1, regularization=1 | 81.7% | regularization | 0.4 |
+| Circles | Logistic regression | regularization=0.02593 | 67.9% |  |  |
+| Circles | MLP | feature_scale=2, learning_rate=0.01, patience=30 | 82.3% | feature_scale | 0.3 |
+| Circles | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 79.9% | learning_rate | 0.1 |
+| Circles | VQC, classical layer | feature_scale=1, learning_rate=0.01, patience=30 | 81.5% |  |  |
+| Circles | VQC, unscaled features | learning_rate=0.03, patience=30, dropout=0.15 | 72.2% |  |  |
+| Circles | VQC, linear readout | feature_scale=0.5, learning_rate=0.03, patience=30 | 82.0% | learning_rate | 0.2 |
+| Circles | Frozen circuit, linear readout | feature_scale=0.2, learning_rate=0.03, patience=30 | 73.3% | learning_rate | 1.8 |
+| Breast cancer | Hybrid VQC | feature_scale=1, learning_rate=0.01, patience=10 | 88.1% |  |  |
+| Breast cancer | QSVM, tuned ZZ | feature_scale=0.1, regularization=10000 | 88.5% | regularization | 2.7 |
+| Breast cancer | QSVM, fixed ZZ | regularization=0.452 | 62.8% |  |  |
+| Breast cancer | QSVM, adaptive ZZ | alignment_steps=100, alignment_learning_rate=0.05, regularization=100 | 87.5% | alignment_steps | 0.4 |
+| Breast cancer | QSVM, tuned angle | feature_scale=2, regularization=10000 | 89.7% | regularization | 1.2 |
+| Breast cancer | RBF-SVM | feature_scale=2, regularization=10000 | 89.7% | regularization | 0.2 |
+| Breast cancer | Logistic regression | regularization=1000 | 88.7% | regularization | 0.6 |
+| Breast cancer | MLP | feature_scale=1, learning_rate=0.01, patience=30 | 89.7% |  |  |
+| Breast cancer | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=30 | 83.6% | learning_rate | 1.4 |
+| Breast cancer | VQC, classical layer | feature_scale=1, learning_rate=0.01, patience=30 | 90.3% |  |  |
+| Breast cancer | VQC, unscaled features | learning_rate=0.003, patience=10, dropout=0.15 | 62.6% |  |  |
+| Breast cancer | VQC, linear readout | feature_scale=1, learning_rate=0.03, patience=30 | 87.0% | learning_rate | 3.7 |
+| Breast cancer | Frozen circuit, linear readout | feature_scale=2, learning_rate=0.03, patience=10 | 76.0% | feature_scale, learning_rate | 1.2 |
 <!--/t-->
 
 ## Statistics

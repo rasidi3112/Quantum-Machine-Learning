@@ -1,7 +1,7 @@
 # Findings
 
-Material for a revised paper. Every number is filled in from the result files by
-`python -m qml_app.main report`; none is typed. Source files are named in brackets.
+Material for a revised paper. All results are filled in from the result files by
+`python -m qml_app.main report`. Only settings and quotations are typed. Source files are named in brackets.
 
 **How to read it.** Accuracy is test accuracy, the mean over 30 seeds. Differences are in percentage points
 (pp) with a 95% confidence interval. *Primary* results belong to the 18 planned tests, and their p-values
@@ -118,6 +118,12 @@ slightly worse on two.**
   <!--n:diff/moons/vqc/mlp-->-2.2 pp<!--/n--> on moons, <!--n:diff/circles/vqc/mlp-->-1.2 pp<!--/n--> on circles,
   <!--n:diff/breast_cancer/vqc/mlp-->-2.0 pp<!--/n--> on breast_cancer (VQC minus MLP). On breast_cancer logistic
   regression has the highest mean of all models (<!--n:main/breast_cancer/logreg/accuracy-->95.3%<!--/n-->).
+- *Exploratory.* The MLP minus the RBF-SVM is within the margin on moons
+  (<!--n:diff/moons/mlp/rbf-->+0.1 pp<!--/n-->) and circles (<!--n:diff/circles/mlp/rbf-->-0.4 pp<!--/n-->) and undecided on
+  breast_cancer (<!--n:diff/breast_cancer/mlp/rbf-->+1.6 pp<!--/n-->). Logistic regression, which is linear in the four PCA
+  features, is far behind the RBF-SVM on moons (<!--n:diff/moons/logreg/rbf-->-6.5 pp<!--/n-->) and circles
+  (<!--n:diff/circles/logreg/rbf-->-15.6 pp<!--/n-->), but not on breast_cancer (<!--n:diff/breast_cancer/logreg/rbf-->+2.1 pp<!--/n-->,
+  undecided).
 
 ## RQ3. Quantum layer or classical readout?
 
@@ -128,7 +134,8 @@ slightly worse on two.**
   <!--n:diff/moons/vqc/vqc-frozen/holm-->< 0.001<!--/n-->). On circles the two are equivalent
   (<!--n:diff/circles/vqc/vqc-frozen-->+0.6 pp<!--/n-->), and on breast_cancer the comparison is undecided
   (<!--n:diff/breast_cancer/vqc/vqc-frozen-->+3.8 pp<!--/n-->,
-  <!--n:diff/breast_cancer/vqc/vqc-frozen/ci-->-2.7 to +10.4<!--/n-->).
+  <!--n:diff/breast_cancer/vqc/vqc-frozen/ci-->-2.7 to +10.4<!--/n-->). The benefit on moons may be
+  overestimated, because the learning rate of the frozen circuit is at the edge of its grid (see Limitations).
 - *Primary.* A classical layer with the same 36 parameters is equivalent to the circuit on moons
   (<!--n:diff/moons/vqc/vqc-classical-->-0.9 pp<!--/n-->) and circles
   (<!--n:diff/circles/vqc/vqc-classical-->-0.9 pp<!--/n-->) and undecided on breast_cancer
@@ -247,7 +254,7 @@ test sample.
 | The RBF-SVM beats both quantum models | **Partly** | It has the higher mean on moons and circles, but the tuned ZZ kernel is within 2 pp of it on both |
 | The RBF-SVM exceeds 85% on all six seeds | **Falls** | Its lowest value on these seeds is <!--n:replication/paper_protocol/svm/minimum-->80.0%<!--/n--> [results/paper_protocol/per_seed.csv] |
 | Fixed feature maps need adaptation or pre-screening | **Partly** | Tuning one scale suffices; training bandwidths adds nothing. Screening detects broken kernels but does not predict accuracy (RQ5) |
-| Results are bit-for-bit reproducible on every platform | **Changes** | On one machine <!--n:verify/identical-->1170<!--/n--> of <!--n:verify/runs-->1170<!--/n--> repeated runs were identical, and the replication gives the same accuracies on Linux and macOS. But training amplifies rounding: two equivalent simulations of the VQC disagree in <!--n:implementation/different-->40<!--/n--> of <!--n:implementation/fits-->250<!--/n--> fits, by up to <!--n:implementation/largest-->9.6 pp<!--/n-->, with a mean difference of <!--n:implementation/mean-->+0.02 pp<!--/n--> [results/study/implementation_check.json] |
+| Results are bit-for-bit reproducible on every platform | **Changes** | On one machine <!--n:verify/identical-->1170<!--/n--> of <!--n:verify/runs-->1170<!--/n--> repeated runs were identical, and the replication gives the same accuracies on Linux and macOS (only the adaptive kernel differs from release 2.0.0, because its search was fixed; the old code gives the old values on both). But training amplifies rounding: two equivalent simulations of the VQC disagree in <!--n:implementation/different-->40<!--/n--> of <!--n:implementation/fits-->250<!--/n--> fits, by up to <!--n:implementation/largest-->9.6 pp<!--/n-->, with a mean difference of <!--n:implementation/mean-->+0.02 pp<!--/n--> [results/study/implementation_check.json] |
 | Quantum advantage is not automatic | **Consistent** | Nothing here shows an advantage; four simulated qubits cannot decide the question |
 
 ## Limitations
@@ -259,10 +266,17 @@ test sample.
 - **Preprocessing.** The pipeline of the paper creates much of the scale problem: it expands to degree 3 and
   does not standardize afterwards. Standardizing would not be enough for the ZZ kernel, which reaches
   <!--n:sweep/moons/zz-tuned/1-->63.3%<!--/n--> on moons at scale 1.
-- **Equal budgets** means equal numbers of candidates, not equal computing time or search dimensions.
-  Several selected values lie at the edge of their grid, most often C = 10,000
-  [tables/tuned_hyperparameters.csv]; a wider grid could change those models slightly. The intervals do not
-  include the uncertainty of tuning.
+- **Equal budgets** means equal numbers of candidates, not equal computing time or search dimensions. The
+  intervals do not include the uncertainty of tuning.
+- **Edges of the grids.** <!--n:edge/models-->26<!--/n--> of <!--n:edge/total-->39<!--/n--> tuned models have a value at the edge of
+  its grid, mostly C (<!--n:edge/regularization-->11<!--/n-->) or the learning rate (<!--n:edge/learning_rate-->10<!--/n-->)
+  [tables/tuned_hyperparameters.csv]. The protocol did not allow grids to be extended, so results could change
+  where the tuning accuracy was still rising. For the tuned ZZ kernel, C = <!--n:tuned/moons/zz-tuned/regularization-->10,000<!--/n-->
+  beats all smaller values by at least <!--n:edge/moons/zz-tuned-->1.7 pp<!--/n--> on moons and <!--n:edge/breast_cancer/zz-tuned-->2.7 pp<!--/n--> on
+  breast_cancer, so part of its deficit to the RBF-SVM on moons may come from the grid. For the frozen circuit
+  on moons, the learning rate <!--n:tuned/moons/vqc-frozen/learning_rate-->0.03<!--/n--> beats the smaller ones by at
+  least <!--n:edge/moons/vqc-frozen-->1.8 pp<!--/n-->, so a wider grid could shrink the benefit of training the circuit. The VQC on
+  circles is at the edge with its scale and its learning rate, but gains at most <!--n:edge/circles/vqc-->0.2 pp<!--/n--> there.
 - **Validation data.** Networks use the validation split for early stopping; SVMs and logistic regression do
   not. This favours the networks slightly.
 - **Equivalence.** The margin of 2 pp is a convention set in the protocol. Equivalence tests are not
@@ -275,6 +289,8 @@ test sample.
 ## Not verified
 
 - Nothing was run on quantum hardware or on a GPU.
+- The protocol was pushed to GitHub together with the results. That it came first follows only from the order of
+  the commits ([protocol](../docs/protocol.md#10-changes-after-the-first-version)).
 - The raw outputs behind the tables of the old paper are not in the repository. That its VQC numbers came
   from the repository settings is an inference from the replication.
 - Some related work was read only in part or as an abstract; [related_work.md](related_work.md) says which.

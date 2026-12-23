@@ -1,6 +1,6 @@
 """Tables, figures and document numbers of the v3 study.
 
-Everything is computed from the raw files of the stages. Numbers in Markdown files are never
+Everything is computed from the raw files of the stages. Results in Markdown files are never
 typed: ``<!--n:key-->`` marks a value and ``<!--t:name-->`` a table, and
 :func:`refresh_document` fills them in.
 """
@@ -134,24 +134,30 @@ def primary_table(results: Results) -> pd.DataFrame:
 
 
 def tuning_table(results: Results) -> pd.DataFrame:
-    """Frozen hyperparameters, their tuning accuracy and values at the edge of a grid."""
+    """Frozen hyperparameters, their tuning accuracy and values at the edge of a grid.
+
+    ``edge_gain`` is the tuning accuracy that is lost without the value at the edge, the largest
+    loss if there are several.
+    """
     accuracy = results.rows("tune").groupby(["dataset", "arm", "candidate"])["accuracy"].mean()
     tuned = yaml.safe_load((results.path / "tuned.yaml").read_text(encoding="utf-8"))
     rows = []
     for dataset, (name, arm) in product(results.study.datasets, results.study.arms.items()):
-        params = tuned[dataset][name]
-        edges = []
+        params, scores = tuned[dataset][name], accuracy[dataset, name]
+        edges = {}
         for key, value in params.items():
             grid = sorted({candidate[key] for candidate in arm.candidates})
             if len(grid) > 2 and value in (grid[0], grid[-1]):
-                edges.append(key.split(".")[1])
+                others = [scores[i] for i, c in enumerate(arm.candidates) if c[key] != value]
+                edges[key.split(".")[1]] = scores.max() - max(others)
         rows.append(
             {
                 "dataset": dataset,
                 "arm": name,
-                "accuracy": accuracy[dataset, name].max(),
+                "accuracy": scores.max(),
                 "hyperparameters": ", ".join(f"{k.split('.')[1]}={v:g}" for k, v in params.items()),
                 "at_grid_edge": ", ".join(edges),
+                "edge_gain": max(edges.values(), default=np.nan),
             }
         )
     return pd.DataFrame(rows)
@@ -367,6 +373,7 @@ def _tuning_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
             "Selected": table["hyperparameters"],
             "Tuning accuracy": table["accuracy"].map("{:.1%}".format),
             "At grid edge": table["at_grid_edge"],
+            "Edge gain (pp)": (100 * table["edge_gain"]).map("{:.1f}".format).replace("nan", ""),
         }
     )
 
@@ -452,6 +459,13 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
     for (dataset, arm), runs in sweep.groupby(["dataset", "arm"]):
         best = runs.loc[runs["accuracy"].idxmax(), "scale"]
         numbers[f"sweep/{dataset}/{arm}/best"] = f"{best:g}"
+    tuning = tables["tuned_hyperparameters"]
+    at_edge = tuning[tuning["at_grid_edge"] != ""]
+    numbers["edge/models"], numbers["edge/total"] = str(len(at_edge)), str(len(tuning))
+    for name, count in at_edge["at_grid_edge"].str.split(", ").explode().value_counts().items():
+        numbers[f"edge/{name}"] = str(count)
+    for r in at_edge.itertuples():
+        numbers[f"edge/{r.dataset}/{r.arm}"] = f"{100 * r.edge_gain:.1f} pp"
     check = tables["reproducibility"]
     numbers["verify/runs"] = str(check["runs"].sum())
     numbers["verify/identical"] = str(check["identical"].sum())
