@@ -163,6 +163,9 @@ kept.
 
 ## 10. Changes after the first version
 
+*Disclosure.* Before the first version was committed, an early form of the unit tests fitted a few untuned
+models on seed 2001. Only pass or fail was shown. The tests now use other seeds.
+
 1. *While tuning was running, before any main run:* the eight exploratory comparisons were listed in the
    design file, so that they cannot be picked by their results.
 2. *Before any main run:* the VQC was simulated gate by gate for every batch, which made tuning take about
