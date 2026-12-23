@@ -1,0 +1,112 @@
+# Design of the v3 study. The reasoning behind every choice is in docs/protocol.md.
+# Keys such as data.feature_scale override config/default.yaml.
+
+seeds: [2001, 2030]                     # first and last
+datasets:
+  moons: {data.extra_test_samples: 2000}
+  circles: {data.extra_test_samples: 2000}
+  breast_cancer: {}
+
+tuning:
+  seeds: [9001, 9002, 9003]
+  folds: 5
+  candidates: 30                        # required of every arm
+
+# grid: every combination is one candidate; fixed: applies to all of them.
+arms:
+  vqc:
+    label: Hybrid VQC
+    model: vqc
+    grid: &network
+      data.feature_scale: [0.1, 0.2, 0.5, 1.0, 2.0]
+      training.learning_rate: [0.003, 0.01, 0.03]
+      training.patience: [10, 30]
+  zz-tuned:
+    label: QSVM, tuned ZZ
+    model: kernel
+    grid:
+      data.feature_scale: [0.02, 0.05, 0.1, 0.2, 0.5, 1.0]
+      model.regularization: &C [1, 10, 100, 1000, 10000]
+  zz-fixed:
+    label: QSVM, fixed ZZ
+    model: kernel                       # features as they leave the PCA, as in the paper
+    grid:
+      model.regularization: {logspace: [-3, 4, 30]}
+  zz-adaptive:
+    label: QSVM, adaptive ZZ
+    model: kernel-adaptive
+    fixed: {data.feature_scale: 1.0}
+    grid:
+      model.alignment_steps: [10, 30, 100]
+      model.alignment_learning_rate: [0.05, 0.2]
+      model.regularization: *C
+  angle:
+    label: QSVM, tuned angle
+    model: kernel-angle
+    grid:
+      data.feature_scale: &wide [0.2, 0.5, 1.0, 2.0, 5.0, 10.0]
+      model.regularization: *C
+  rbf:
+    label: RBF-SVM
+    model: svm
+    fixed: {model.svm_gamma: 1.0}       # the feature scale sets the kernel width
+    grid:
+      data.feature_scale: *wide
+      model.regularization: *C
+  logreg:
+    label: Logistic regression
+    model: logreg
+    fixed: {data.feature_scale: 1.0}
+    grid:
+      model.regularization: {logspace: [-4, 3, 30]}
+  mlp:
+    label: MLP
+    model: mlp
+    grid: *network
+  vqc-frozen:
+    label: VQC, frozen circuit
+    model: vqc-frozen
+    grid: *network
+  vqc-classical:
+    label: VQC, classical layer
+    model: vqc-classical
+    grid: *network
+  vqc-raw:
+    label: VQC, unscaled features
+    model: vqc
+    grid:
+      training.learning_rate: [0.001, 0.003, 0.01, 0.03, 0.1]
+      training.patience: [10, 30]
+      model.dropout: [0.0, 0.15, 0.3]
+  vqc-linear:
+    label: VQC, linear readout
+    model: vqc
+    fixed: {model.hidden_dim: 0}
+    grid: *network
+  vqc-frozen-linear:
+    label: Frozen circuit, linear readout
+    model: vqc-frozen
+    fixed: {model.hidden_dim: 0}
+    grid: *network
+
+# Differences a - b in accuracy, tested on every dataset. Holm's correction covers all of them.
+primary:
+  - [zz-tuned, zz-fixed]                # RQ1: feature scale
+  - [zz-tuned, rbf]                     # RQ1: what remains once the scale is tuned
+  - [vqc, rbf]                          # RQ2
+  - [vqc, zz-tuned]                     # RQ2
+  - [vqc, vqc-frozen]                   # RQ3: training the circuit
+  - [vqc, vqc-classical]                # RQ3: a classical layer instead of the circuit
+equivalence_margin: 0.02
+
+robustness:                             # RQ4, exploratory
+  arms: [vqc, zz-fixed, zz-tuned, zz-adaptive, angle]
+  shots: [null, 1024, 128]              # null: exact
+  noise: [0.0, 0.001, 0.003, 0.01, 0.03]
+  extra_test_samples: 500
+
+kernels:                                # RQ1 and RQ5, exploratory
+  sweep_arms: [zz-tuned, angle, rbf, vqc]
+  scales: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, null]  # null: unscaled
+  diagnosed_arms: [zz-fixed, zz-tuned, zz-adaptive, angle]
+  shots: [null, 1024, 128]
