@@ -44,8 +44,8 @@
     "pennylane": "0.45.1"
   },
   "verify": {
-    "minutes": 0.4,
-    "code_revision": "86f503d",
+    "minutes": 2.1,
+    "code_revision": "e315ef0",
     "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
     "python": "3.13.5",
     "numpy": "2.5.5",
