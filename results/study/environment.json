@@ -1,0 +1,13 @@
+{
+  "tune": {
+    "minutes": 23.1,
+    "code_revision": "5a0d9a1",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  }
+}
