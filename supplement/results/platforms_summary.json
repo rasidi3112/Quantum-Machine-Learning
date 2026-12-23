@@ -1,0 +1,34 @@
+{
+  "first_study/svm_and_logreg": {
+    "runs": 540,
+    "identical": 538,
+    "largest_change_pp": 0.04999999999999449,
+    "largest_change_of_a_mean_pp": 0.0016666666666775853
+  },
+  "first_study/networks": {
+    "runs": 630,
+    "identical": 594,
+    "largest_change_pp": 7.500000000000007,
+    "largest_change_of_a_mean_pp": 0.3750000000000031
+  },
+  "first_study/tests": {
+    "tests": 18,
+    "same_verdict": 17
+  },
+  "confirmation/svm_and_logreg": {
+    "runs": 270,
+    "identical": 268,
+    "largest_change_pp": 0.04999999999999449,
+    "largest_change_of_a_mean_pp": 0.0033333333333440684
+  },
+  "confirmation/networks": {
+    "runs": 270,
+    "identical": 165,
+    "largest_change_pp": 9.999999999999998,
+    "largest_change_of_a_mean_pp": 0.6249999999999978
+  },
+  "confirmation/tests": {
+    "tests": 18,
+    "same_verdict": 16
+  }
+}

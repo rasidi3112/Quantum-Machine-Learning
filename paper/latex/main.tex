@@ -1,0 +1,935 @@
+\documentclass[12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\setlist{topsep=4pt,itemsep=2pt,parsep=0pt,partopsep=0pt}
+\usepackage{hyperref}
+\hypersetup{
+  colorlinks=true, allcolors=blue!55!black,
+  pdftitle={Reproducible Benchmarks Reveal Feature-Scale Sensitivity of Quantum Kernel Methods and Hybrid Variational Classifiers on NISQ Simulators},
+  pdfauthor={Ahmad Rasidi},
+  pdfkeywords={quantum machine learning, quantum kernels, variational quantum classifier, reproducibility, benchmarking}
+}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\ket}[1]{\lvert #1 \rangle}
+\newcommand{\RMS}{\operatorname{RMS}}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+
+\title{Reproducible Benchmarks Reveal Feature-Scale Sensitivity of Quantum Kernel Methods and Hybrid Variational Classifiers on NISQ Simulators}
+\author{
+Ahmad Rasidi \\
+Independent Researcher
+}
+\date{Version 4, December 2026\\[4pt]
+\small This version corrects and replaces version 3 (\href{https://doi.org/10.5281/zenodo.17644225}{doi:10.5281/zenodo.17644225})}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The previous version of this paper reported that a quantum kernel support vector machine (QSVM) classifies the moons dataset no better than chance, while a hybrid variational quantum classifier (VQC) reaches an accuracy of 81\%, and concluded that quantum kernels are unstable. That conclusion was wrong. The code averaged the probabilities of all 16 measurement outcomes instead of reading the probability of the all-zeros outcome, so every kernel entry was $1/16$. This version corrects the error and repeats the benchmark with three datasets, two studies of 30 random seeds each, the same number of tuning candidates for every model, classical baselines, and ablations of the circuit. The plan of the second study was public before its runs started.
+
+The corrected QSVM with the ZZFeatureMap still fails with the original preprocessing (58.8\% on moons), because the features are far too large for this map. One tuned scale factor raises its accuracy to 92.0\% on moons, 81.7\% on circles, and 94.0\% on breast cancer data. The VQC needs a tuned scale as well. After tuning, the QSVM and the VQC are equivalent within two percentage points on moons and circles, and neither is significantly better than a classical SVM with a radial basis function kernel on any dataset. Training the circuit of the VQC adds 1.8 points over a frozen random circuit on moons, but a classical layer with the same number of parameters does equally well. In exploratory simulations, 1024 shots per kernel entry cost the tuned QSVM between 0.1 and 8.8 points, whereas moderate gate noise alone costs little.
+
+That the feature scale matters for quantum kernels was known. The contribution of this paper is the diagnosis of a published failure, separated into programming error, feature scale, and feature map, together with simple checks that would have prevented it. Results on four simulated qubits neither support nor exclude a quantum advantage.
+\end{abstract}
+
+\section{Introduction}
+
+Most applications of quantum machine learning on noisy intermediate-scale quantum (NISQ) devices~\cite{preskill2018} build on two model families. A hybrid variational quantum classifier (VQC) trains a parameterized circuit together with a classical readout~\cite{mitarai2018,schuld2020,cerezo2021}. A quantum kernel support vector machine (QSVM) uses a fixed circuit to measure the similarity of data points and leaves the training to a classical SVM~\cite{havlicek2019,schuld2019,cortes1995}. Both are usually compared on small simulated problems. Such comparisons are cheap, and every step can be checked on a classical computer. The check still has to be made.
+
+The previous version of this paper~\cite{rasidi2025} shows what happens otherwise. It reported that a QSVM with the ZZFeatureMap reaches an accuracy of 50.0\% $\pm$ 0.0\% on the moons dataset, that a VQC reaches 81.1\% $\pm$ 5.8\%, and that quantum kernels are therefore unstable. The QSVM result was a programming error (Section~\ref{sec:correction}). Correcting this error is not enough to rescue the model, however. With the original preprocessing, the corrected QSVM reaches only 58.8\%. The natural questions are what else went wrong and how much of the earlier conclusion survives. We study five questions:
+
+\begin{itemize}
+    \item \textbf{RQ1:} Does the QSVM fail because of the ZZFeatureMap or because of the scale of the features that enter it?
+    \item \textbf{RQ2:} How do the QSVM, the VQC, and classical models compare when all of them are tuned with the same number of candidates?
+    \item \textbf{RQ3:} Does training the quantum circuit improve the VQC, or does the classical readout do the work?
+    \item \textbf{RQ4:} How do finite shots and gate noise change the results?
+    \item \textbf{RQ5:} Can simple diagnostics recognize a broken or uninformative kernel before an SVM is trained on it?
+\end{itemize}
+
+The answers are, in short:
+
+\begin{itemize}
+    \item \textbf{RQ1:} The scale. One tuned factor for all features raises the accuracy of the QSVM by 33.2 percentage points (pp) on moons, 17.7~pp on circles, and 32.0~pp on breast cancer data. What remains of a deficit against a classical SVM with a radial basis function (RBF) kernel is below 2~pp on moons and circles.
+    \item \textbf{RQ2:} Neither quantum model is significantly better than the RBF-SVM on any dataset. The QSVM and the VQC are equivalent within 2~pp on moons and circles.
+    \item \textbf{RQ3:} Training the circuit adds 1.8~pp on moons. On circles, the estimated benefit of about 1~pp is not robust. A classical layer of the same size does equally well.
+    \item \textbf{RQ4} (exploratory): Finite shots are costly for the tuned QSVM on the two datasets for which tuning had selected a weak regularization. Moderate gate noise alone costs little.
+    \item \textbf{RQ5} (exploratory): A simple rule recognizes constant and nearly diagonal kernels, but it does not predict accuracy.
+\end{itemize}
+
+None of the general lessons is new. The role of the feature scale is well established~\cite{shaydulin2022,canatar2023}, and recent benchmarks with tuned quantum kernels come to similar conclusions~\cite{bowles2024,schnabel2025,bhalgami2026,siraj2026}. This paper contributes three things: (i)~the diagnosis of a published failure, in which a programming error and an unsuitable feature scale produced the same symptom and the feature map was blamed; (ii)~a comparison of QSVM, VQC, and circuit ablations under one protocol, with equivalence tests and a second study whose plan was public before its runs; and (iii)~a short list of checks that would have prevented the error.
+
+\subsection{Correction to the Previous Version}
+\label{sec:correction}
+
+A fidelity kernel compares two samples $x$ and $y$ by the overlap of their encoded states. On a device, one prepares $\phi(x)$, undoes $\phi(y)$, and measures all qubits. The kernel is the probability of the all-zeros outcome,
+\begin{equation}
+K(x,y) = \lvert \langle \phi(y) \mid \phi(x) \rangle \rvert^2 = p_{0000}(x,y).
+\label{eq:fidelity}
+\end{equation}
+The code of version~3 obtained the probabilities $p_b(x,y)$ of all 16 outcomes $b$ and averaged them. Probabilities sum to one, so it computed
+\begin{equation}
+K_{\text{v3}}(x,y) = \frac{1}{16} \sum_{b \in \{0,1\}^4} p_b(x,y) = \frac{1}{16}
+\label{eq:bug}
+\end{equation}
+for every pair of samples. This includes $x=y$, for which a fidelity must be 1. An SVM cannot learn anything from a constant kernel. It assigned all test samples to one class, which gives an accuracy of exactly 50\% on a balanced test set, an F1-score of $2/3$ if the chosen class is 1, and an F1-score of 0 if it is 0. These are the two values that version~3 interpreted as a bimodal instability of quantum kernels. Which of them appears depends on irrelevant details, such as which class has one training sample more (Section~\ref{sec:six}).
+
+Table~\ref{tab:claims} lists the main claims of version~3 and what remains of them. Appendix~\ref{app:errors} lists further errors.
+
+\begin{table}[tp]
+\centering
+\caption{Claims of version 3 and their status after the correction. SD: standard deviation across seeds.}
+\label{tab:claims}
+\small
+\begin{tabularx}{\linewidth}{@{}L{0.33\linewidth}L{0.13\linewidth}Y@{}}
+\toprule
+Claim in version 3 & Status & Corrected finding \\
+\midrule
+The QSVM has an accuracy of 50.0\% $\pm$ 0.0\%, no better than guessing. & Withdrawn & Programming error, Eq.~(\ref{eq:bug}). \\
+\addlinespace
+The QSVM is unstable: F1 is 0 in four runs and 0.667 in two. & Withdrawn & These are the F1-scores of assigning all samples to one class. \\
+\addlinespace
+The rigid ZZFeatureMap causes the failure by producing a nearly uniform kernel. & Revised & The uniform kernel came from the error. The corrected kernel also fails with the original preprocessing, but because of the feature scale (RQ1). \\
+\addlinespace
+The VQC has an accuracy of 81.1\% $\pm$ 5.8\%. & Revised & On the same seeds, the settings listed in version 3 give 69.4\%, and the unchanged old code gives 79.7\%. After tuning, the VQC reaches 91.7\% on new seeds. \\
+\addlinespace
+The VQC is more stable than the QSVM. & Withdrawn & With a tuned scale, the QSVM varies less across seeds on moons (SD 1.2 and 2.1~pp) and no more on circles (1.0 and 1.3~pp). \\
+\addlinespace
+The VQC succeeds because circuit and readout adapt to each other. & Partly kept & Training the circuit helps a little on moons, but a classical layer of the same size does equally well (RQ3). \\
+\addlinespace
+The classical RBF-SVM exceeds 85\% on every seed. & Withdrawn & On the same six seeds, its accuracy lies between 80.0\% and 91.7\%. \\
+\addlinespace
+The RBF-SVM outperforms both quantum models. & Revised & It is never significantly worse. After tuning, both quantum models are within 2~pp of it on moons and circles (RQ2). \\
+\addlinespace
+Identical seeds give identical results across CPU and simulated CUDA environments, and artifacts are bit-for-bit reproducible. & Withdrawn & Repeated runs are identical on one computer. Between two CPU platforms, this nearly holds for the kernel models but not for the trained networks (Section~\ref{sec:platforms}). CUDA was not tested. \\
+\addlinespace
+Quantum kernels require adaptive feature maps or rigorous pre-screening. & Revised & One tuned scale was enough. Training one factor per qubit was not better (exploratory). \\
+\addlinespace
+The variance of the VQC comes from barren plateaus and local minima. & Not tested & Version 3 gave no evidence for this, and neither does this version. \\
+\addlinespace
+Quantum advantage is not automatic. & Kept & No advantage was found here. Four qubits cannot settle the general question. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Related Work}
+
+\paragraph{Software frameworks.} TensorFlow Quantum~\cite{broughton2020}, Qiskit~\cite{qiskit2024}, and PennyLane~\cite{bergholm2018} provide simulators, differentiable circuits, and access to quantum hardware. We use PennyLane together with PyTorch~\cite{paszke2019} and scikit-learn~\cite{pedregosa2011}, and Qiskit as an independent reference for the ZZFeatureMap.
+
+\paragraph{Quantum kernels and the feature scale.} Havl\'i\v{c}ek et al.~\cite{havlicek2019} introduced the feature map that is now known as the ZZFeatureMap. They defined it for inputs in $(0, 2\pi]$ and tested it on labels that were generated with the map itself. Shaydulin and Wild~\cite{shaydulin2022} showed that rescaling the inputs controls the bandwidth of a quantum kernel. If the scale is too large, the kernel matrix approaches the identity, and if it is too small, the matrix becomes constant. Tuning the scale turned kernels at the level of guessing into competitive ones. Canatar et al.~\cite{canatar2023} explained this effect through the spectrum of the kernel. Bandwidth tuning has a price: tuned quantum kernels come close to classical kernels~\cite{slattery2023,florez2025}. For the ZZFeatureMap, Tekeli~\cite{tekeli2026} derived that the kernel at small scales is a Gaussian kernel whose metric depends on the entanglement graph. Thanasilp et al.~\cite{thanasilp2024} showed that kernel values can concentrate exponentially with the number of qubits, and K\"ubler et al.~\cite{kubler2021} argued that generic quantum kernels have a poor inductive bias unless knowledge about the problem is built in.
+
+\paragraph{Benchmarks.} Bowles et al.~\cite{bowles2024} compared 12 quantum models on 160 datasets and found that simple classical models performed better overall and that removing entanglement often did no harm. Schnabel and Roth~\cite{schnabel2025} trained more than 20{,}000 quantum kernel models and examined which design choices matter. Kakavand et al.~\cite{kakavand2026} found no significant difference in 29 comparisons of quantum and classical kernels on nine tabular datasets. With more seeds, the classical kernels were significantly better on six of seven datasets and a quantum kernel on one. They recommended the effective rank of the kernel as a cheap check before the SVM is trained. Two recent studies are closest to ours. Bhalgami~\cite{bhalgami2026} reported that tuning the scale is worth more than any difference between quantum and classical kernels. Siraj~B et al.~\cite{siraj2026} compared a tuned QSVM and a VQC with five classical models on six clinical datasets, used equivalence tests, and found no quantum model that was significantly better. They also repeated their QSVM with three faults from an earlier version of their own pipeline, one of which was to feed unscaled principal components into the circuit, and obtained results close to guessing. Results in favor of quantum kernels exist as well. Melegari et al.~\cite{melegari2026} reported that trained kernels with amplitude encoding outperformed the selected classical models on four of five small datasets.
+
+\paragraph{What the quantum layer contributes.} Chen et al.~\cite{chen2026} compared trained, frozen, and absent quantum layers and a classical layer with the same number of parameters in a hybrid network that ranks stocks. Equivalence tests showed that trained and frozen circuits performed equally well within a narrow margin. Gillani et al.~\cite{gillani2026} used classical controls with matched parameters for intrusion detection and attributed most of the performance to classical preprocessing and regularization, although two gains of the quantum models remained significant. Thomos and Andronikos~\cite{thomos2026} found that a fixed readout caused most of the accuracy loss of their VQC and that a readout trained together with the circuit recovered most of it.
+
+\medskip
+\noindent\textbf{The Gap and Our Contribution}
+\nopagebreak
+
+\medskip
+\noindent The studies above establish that the feature scale, the baselines, and the readout matter. What we add is a case study of an error. We take one published result, reproduce it with the old code, and remove its causes one at a time. The programming error and the unsuitable feature scale lead to the same entry in an accuracy table, a value near 50\%, and only an examination of the kernel itself tells them apart. The case also shows a limit of common practice: fixed seeds, configuration files, and logged artifacts made the accuracy of the old QSVM repeatable, but they did not make it correct.
+
+\section{Methodology}
+
+\subsection{Experimental Design}
+\label{sec:design}
+
+The benchmark consists of two studies with the same data pipeline, circuits, and statistical tests (Table~\ref{tab:design}). The first study compares 13 models on 30 seeds and contains all exploratory analyses. The second study, called the confirmation run, repeats the 18 planned comparisons of the first study on 30 new seeds. It has wider search spaces and longer training, because many of the hyperparameters selected in the first study lay at the edge of their grid and because one of the control models still improved with longer training.
+
+\begin{table}[t]
+\centering
+\caption{Design of the two studies.}
+\label{tab:design}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & First study & Confirmation run \\
+\midrule
+Evaluation seeds & 2001--2030 & 3001--3030 \\
+Models & 13 & 6 \\
+Tuning candidates per model & 30 & 54 \\
+Fits per tuning candidate & 15 & 15 \\
+Maximum number of training epochs & 100 & 1000 \\
+Range of $C$ for the SVMs with a tuned scale & $10^{0}$ to $10^{4}$ & $10^{-2}$ to $10^{6}$ \\
+Planned comparisons & 18 & 18 \\
+Exploratory analyses & yes & no \\
+Tuning fits & 17{,}550 & 14{,}580 \\
+Evaluation runs & 1{,}170 & 540 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Datasets.} Moons and circles are generated with scikit-learn, with 300 samples per seed, Gaussian noise with a standard deviation of 0.25, and, for circles, a ratio of 0.5 between the radii. Every seed draws new data and splits it into 210 training, 30 validation, and 60 test samples, as described in version~3. Because 60 samples give only a coarse estimate, the accuracy on these two datasets is measured on 2000 additional samples per seed. The third dataset is the Wisconsin diagnostic breast cancer dataset~\cite{street1993} with 569 rows and 30 features. We reserve 171 rows for tuning. Every seed splits the other 398 rows into 278 training, 40 validation, and 80 test rows. All splits are stratified by class. For orientation, an optimal classifier that knows the distribution of the data reaches 94.3\% on moons and 83.4\% on circles, and always choosing the larger class gives 62.5\% on breast cancer.
+
+\paragraph{Tuning.} Within a study, every model has the same number of candidate settings. A candidate is trained on five cross-validation folds for each of three tuning seeds, and the candidate with the highest mean accuracy is frozen for the dataset. Tuning uses neither the evaluation seeds nor, for breast cancer, any row that appears in the evaluation. Appendix~\ref{app:tuning} lists the search spaces and the selected values.
+
+\paragraph{Order of events.} The protocol of the first study was committed before its main runs, but it was published together with the results, and the dates of the commits had to be corrected afterwards (Section 10 of the protocol in the repository). We therefore do not call it preregistered. The plan of the confirmation run fixes the search spaces, the tests, and the rules for disagreements. It was pushed to the public repository on 23 December 2026 at 13:43:34 UTC. The first tuning fits finished 73 seconds later, and the main runs finished between 14:52 and 14:57 UTC. According to the plan, the confirmation run decides where the two studies disagree. We follow this rule and report both.
+
+\subsection{Implementation Architecture}
+
+\subsubsection{Feature Pipeline and Feature Scale}
+\label{sec:scale}
+
+The feature pipeline is that of the code of version~3, whose text mentioned a scaling of the features but neither the expansion nor the PCA. The inputs are standardized, expanded to all monomials up to degree three, and reduced by principal component analysis (PCA) to four features $z$, one per qubit. All steps are fitted on the training data. The output of the PCA is not standardized again, so its size depends on the dataset. Its root mean square (RMS) is about 2.2 on moons, 2.3 on circles, and 95.6 on breast cancer, and the largest absolute value is typically 11, 15, and 1{,}992 (median over the seeds).
+
+Version~3 passed these values directly to the circuits. Here, most models multiply all four features by a common factor,
+\begin{equation}
+x = s \, \frac{z}{\RMS(z_{\text{train}})} ,
+\label{eq:scale}
+\end{equation}
+so that the training features have an RMS of $s$. We call $s$ the \emph{feature scale}. It is a hyperparameter like the bandwidth of an RBF kernel and is tuned for quantum and classical models alike. \emph{Unscaled} means $x=z$, as in version~3.
+
+\subsubsection{Hybrid Variational Quantum Classifier}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/circuits.pdf}
+\caption{Circuits on four qubits. Blue gates depend on the data, orange gates are trained. (a)~The VQC repeats the encoding twice and applies three trained layers, in which $R$ is a general rotation with three angles. (b)~The ZZFeatureMap repeats the circuit shown twice, with $\varphi_{ij} = 2(\pi - x_i)(\pi - x_j)$.}
+\label{fig:circuits}
+\end{figure}
+
+\paragraph{Quantum layer.} The circuit is the one described in version~3 (Fig.~\ref{fig:circuits}a). Feature $x_i$ enters qubit $i$ through the rotations $R_Z(x_i)$, $R_Y(x_i)$, and $R_X(x_i)$, and this encoding is repeated twice. Three trained layers follow. Each applies a general rotation to every qubit and then a ring of CNOT gates, which connects qubits at a distance of 1, 2, and 3 in the first, second, and third layer. The 36 trained angles start from uniform random values in $[0, 2\pi)$. The outputs are the four expectation values $\langle Z_i \rangle$.
+
+\paragraph{Classical post processing.} The expectation values pass through a layer of 64 ReLU units with a dropout rate of 0.15 and a linear output unit. This readout has 385 parameters.
+
+\paragraph{Training.} Circuit and readout are trained together with Adam~\cite{kingma2015} ($\beta_1 = 0.9$, $\beta_2 = 0.999$, batch size 16) on the binary cross-entropy, with the gradient norm clipped at 1. Training stops when the validation loss has not improved by more than 0.001 for a number of epochs called the patience. The weights of the epoch with the highest validation accuracy are kept. Learning rate, patience, and feature scale are tuned.
+
+\subsubsection{Quantum Kernel Support Vector Machine}
+
+\paragraph{Quantum feature map.} The ZZFeatureMap~\cite{havlicek2019} with two repetitions (Fig.~\ref{fig:circuits}b) prepares, up to a global phase,
+\begin{equation}
+\ket{\phi(x)} = \bigl( V(x) H^{\otimes 4} \bigr)^2 \ket{0000}, \quad
+V(x) = \exp\Bigl( -i \sum_{i} x_i Z_i - i \sum_{i<j} (\pi - x_i)(\pi - x_j) Z_i Z_j \Bigr),
+\label{eq:zz}
+\end{equation}
+with interaction terms for all six pairs of qubits.
+
+\paragraph{Quantum kernel matrix.} The kernel is the fidelity of Eq.~(\ref{eq:fidelity}), computed from exact state vectors unless stated otherwise.
+
+\paragraph{Classical SVM.} The kernel matrix is passed to the SVM of scikit-learn, whose regularization parameter $C$ is tuned. A large $C$ means weak regularization.
+
+\subsubsection{Baselines and Ablations}
+
+Table~\ref{tab:models} lists all models. Six of them appear in the planned comparisons and in both studies. The \emph{fixed ZZ} model repeats the setting of version~3 without its error. The \emph{frozen circuit} keeps the random initial angles of the VQC and trains only the readout. The \emph{classical layer} replaces the circuit by two $4 \rightarrow 4$ layers with a tanh activation, the first with and the second without a bias, which gives 36 parameters as in the circuit. Both ablations keep the readout of the VQC.
+
+\begin{table}[t]
+\centering
+\caption{Models. The first six appear in both studies, the others only in the first study. ``Parameters'' counts trained parameters of the networks. $s$: feature scale, $C$: SVM or inverse regularization parameter, $\eta$: learning rate.}
+\label{tab:models}
+\small
+\begin{tabularx}{\linewidth}{@{}L{0.285\linewidth}Yc L{0.17\linewidth}@{}}
+\toprule
+Model & Description & Parameters & Tuned \\
+\midrule
+QSVM, fixed ZZ & ZZ kernel, unscaled features & -- & $C$ \\
+QSVM, tuned ZZ & ZZ kernel & -- & $s$, $C$ \\
+VQC & circuit and readout trained & 421 & $s$, $\eta$, patience \\
+VQC, frozen circuit & only the readout trained & 385 & $s$, $\eta$, patience \\
+VQC, classical layer & tanh layers instead of the circuit & 421 & $s$, $\eta$, patience \\
+RBF-SVM & $K(x,y) = \exp(-\lVert x-y \rVert^2)$ & -- & $s$, $C$ \\
+\midrule
+QSVM, angle & one $R_Y(x_i)$ per qubit, no entanglement: $K(x,y) = \prod_i \cos^2\frac{x_i-y_i}{2}$ & -- & $s$, $C$ \\
+QSVM, adaptive ZZ & ZZ kernel, one trained factor per qubit & -- & $C$, settings of the training \\
+Logistic regression & $s=1$ & -- & $C$ \\
+MLP & the readout applied to the features & 385 & $s$, $\eta$, patience \\
+VQC, unscaled features & as VQC & 421 & $\eta$, patience, dropout \\
+VQC, linear readout & one linear output unit & 41 & $s$, $\eta$, patience \\
+Frozen circuit, linear readout & one linear output unit & 5 & $s$, $\eta$, patience \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The adaptive kernel multiplies each feature by its own factor. The factors are trained by maximizing the centered kernel-target alignment~\cite{cortes2012,hubregtsen2022} on the training data.
+
+\subsection{Execution Environment and Reproducibility Protocol}
+
+\paragraph{Software and hardware.} All results come from classical simulations with PennyLane~0.45.1, PyTorch~2.16.0, scikit-learn~1.10.0, NumPy~2.5.5, and SciPy~1.18.1 under Python~3.13. They ran on the CPU of an Apple M1 computer with 16~GB of memory. The two studies took about 70 and 77 minutes.
+
+\paragraph{Deterministic seeding.} A run is determined by its configuration and its seed. After each study, all evaluation runs were repeated on the same computer. All 1{,}170 runs of the first study and all 540 runs of the confirmation run gave identical results. Section~\ref{sec:platforms} reports what happened on a second platform.
+
+\paragraph{YAML configuration.} One YAML file per study defines the models, search spaces, seeds, and tests. The code reads its design from these files.
+
+\paragraph{Automated logging.} Every finished fit is appended to a raw result file together with its hyperparameters. All statistics are computed from these files.
+
+\paragraph{Tests.} The unit tests of the repository compare the ZZ kernel with Qiskit and with a simulation of the full circuit, the angle kernel with its closed form, and the trained layers and their gradients with PennyLane. They also check that $K(x,x)=1$ and that the constant kernel of version~3 is rejected. For this paper, all planned and exploratory tests were computed a second time from the raw results with separately written code. The results agree.
+
+\subsection{Evaluation Metrics and Statistical Analysis}
+\label{sec:statistics}
+
+The primary metric is the test accuracy. F1-score and area under the ROC curve (ROC-AUC) are secondary. Differences between two models are given in percentage points (pp), and $\pm$ denotes the standard deviation (SD) across seeds.
+
+\paragraph{Planned comparisons.} Six pairs of models are compared on each of the three datasets, which gives 18 tests per study. All comparisons are paired by seed. On moons and circles, where every seed draws new data, we use the two-sided paired $t$-test. On breast cancer, the splits of different seeds share rows, and an ordinary $t$-test would be too optimistic. There we use the corrected resampled $t$-test of Nadeau and Bengio~\cite{nadeau2003}, which replaces the variance $\sigma^2/30$ of the mean difference by $\sigma^2(1/30 + 80/278)$. The $p$-values of the 18 tests are adjusted with Holm's method~\cite{holm1979}, and a difference is called significant if its adjusted $p$-value is below 0.05.
+
+\paragraph{Equivalence.} The absence of a significant difference is not evidence of equality. We call two models \emph{equivalent} only if two one-sided tests~\cite{schuirmann1987,lakens2017} show at the 5\% level that the difference lies within $\pm 2$~pp. The margin was fixed in the protocol, and these tests are not adjusted for multiplicity. A difference can be significant and still lie within the margin. A comparison that is neither significant nor equivalent is \emph{undecided}.
+
+\paragraph{Exploratory analyses.} Everything outside the 18 planned comparisons is exploratory. Exploratory $p$-values are not adjusted and support no confirmatory claim.
+
+\subsection{Limitations and Assumptions}
+\label{sec:limits}
+
+\begin{itemize}
+    \item \textbf{Simulation only:} No quantum hardware was used. Shots and depolarizing gate noise are simulated in Section~\ref{sec:noise}.
+    \item \textbf{Small problems:} Four qubits, two synthetic datasets with two inputs, one small medical dataset, one variational circuit, and two feature maps.
+    \item \textbf{Inherited preprocessing:} The expansion to degree three followed by an unstandardized PCA comes from the code of version~3. It creates the scale problem studied here and is not a recommendation.
+    \item \textbf{Equal budgets:} An equal number of candidates is not an equal amount of computation, and the intervals do not include the uncertainty of the tuning. The networks use the validation data for early stopping, whereas the SVMs do not use them, which slightly favors the networks.
+    \item \textbf{Grid edges:} In the first study, 26 of 39 selected settings contain a value at the edge of the grid. In the confirmation run, 11 of 18 still do. The smallest learning rate of the first study was missing from the grid of the confirmation run, and the new smallest value was then selected for most networks.
+    \item \textbf{Shared rows:} Both studies use the same 398 rows of the breast cancer dataset. The confirmation run is not independent evidence there.
+\end{itemize}
+
+\subsection{Integration with Existing Frameworks}
+
+PennyLane defines all circuits. For speed, the trained layers of the VQC are applied as one matrix to encoded states that are computed once per fit, which gives the same outputs and gradients as a simulation gate by gate up to rounding errors. PyTorch trains the networks, and scikit-learn provides the SVMs, the logistic regression, and the preprocessing. Qiskit is used only in the tests. Version~3 named Qiskit Aer as the simulator of the kernel, but both the old and the new code compute it with PennyLane.
+
+\subsection{Ethical Considerations and Data Governance}
+
+Moons and circles are synthetic. The breast cancer dataset is public, contains no names or other direct identifiers, and is distributed with scikit-learn. No new data about people were collected. The models are not intended for medical use. The code is released under the MIT License.
+
+\section{Experiments and Results}
+
+\subsection{Experimental Setup}
+
+The following conventions hold for all results:
+
+\begin{itemize}
+    \item \textbf{Differences} are given as ``model A $-$ model B'' in percentage points, paired by seed, with 95\% confidence intervals.
+    \item \textbf{Accuracy} is measured on 2000 additional test samples per seed for moons and circles and on 80 test rows per seed for breast cancer.
+    \item \textbf{Studies:} Where the two studies disagree, the confirmation run decides. Exploratory results come from the first study only.
+    \item \textbf{Hardware:} One Apple M1 computer. Section~\ref{sec:platforms} compares it with a second platform.
+\end{itemize}
+
+\subsection{Per Run Results: The Six Seeds of Version 3}
+\label{sec:six}
+
+Table~\ref{tab:six} compares the published results with those of the unchanged old code (commit \texttt{56728a6}) and of the corrected code on the same six seeds. The corrected code uses the hyperparameters listed in version~3 and unscaled features.
+
+\begin{table}[t]
+\centering
+\caption{Test accuracy (\%) on the six seeds of version 3 (moons, 60 test samples per seed). The last four columns use the settings listed in version 3.}
+\label{tab:six}
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Published} & \multicolumn{2}{c}{Old code} & \multicolumn{4}{c}{Corrected code} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-9}
+Seed & VQC & QSVM & VQC & QSVM & VQC & QSVM, ZZ & QSVM, angle & RBF-SVM \\
+\midrule
+1001 & 76.7 & 50.0 & 71.7 & 50.0 & 78.3 & 58.3 & 86.7 & 91.7 \\
+1002 & 88.3 & 50.0 & 90.0 & 50.0 & 81.7 & 60.0 & 86.7 & 88.3 \\
+1003 & 83.3 & 50.0 & 90.0 & 50.0 & 63.3 & 46.7 & 73.3 & 85.0 \\
+1004 & 86.7 & 50.0 & 76.7 & 50.0 & 70.0 & 41.7 & 80.0 & 85.0 \\
+1005 & 73.3 & 50.0 & 70.0 & 50.0 & 61.7 & 51.7 & 68.3 & 83.3 \\
+1006 & 78.3 & 50.0 & 80.0 & 50.0 & 61.7 & 53.3 & 80.0 & 80.0 \\
+\midrule
+Mean & 81.1 & 50.0 & 79.7 & 50.0 & 69.4 & 51.9 & 79.2 & 85.6 \\
+SD & 5.9 & 0.0 & 8.7 & 0.0 & 8.8 & 6.9 & 7.3 & 4.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Key observations:}
+
+\begin{itemize}
+    \item The unchanged old code gives the published accuracy of the QSVM, exactly 50\% on every seed. Its F1-score is also either 0 or 0.667, but it is 0 for two seeds, whereas version~3 reported 0 for four.
+    \item The choice between the two F1-scores says nothing about the data. The old configuration leaves 195 training samples, so one class has one sample more than the other. The old code then assigned all test samples to the class with \emph{fewer} training samples, an artifact of the calibrated probabilities of the SVM. This accounts for all six runs, and a second platform gives the same six F1-scores. This configuration does not reproduce the two published values that differ (seeds 1001 and 1003). For seed 1001, the confusion matrix printed in version~3 agrees with the old code and contradicts the published F1-score (Appendix~\ref{app:errors}).
+    \item With the corrected kernel, the QSVM with the ZZFeatureMap still stays close to guessing (51.9\% on average). The programming error was not the only problem.
+    \item The old code did not even contain the ZZFeatureMap. Its circuit applied one $R_Y$ rotation per feature, followed by fixed gates that cancel in the fidelity. Read out correctly, this circuit yields the angle kernel, which reaches 79.2\% on the same features. The programming error alone thus turned a working QSVM into a random one.
+    \item The hyperparameters listed in version~3 do not reproduce its VQC results (69.4\% instead of 81.1\% on average). The configuration file of the old code has other values. They come close on average (79.7\%) but do not reproduce the results of the single seeds.
+    \item The RBF-SVM does not exceed 85\% on every seed, as version~3 claimed. Its accuracy ranges from 80.0\% to 91.7\%.
+\end{itemize}
+
+With six seeds and 60 test samples, differences of several points are within the noise. All further results therefore use 30 new seeds per study.
+
+\subsection{Statistical Summary}
+\label{sec:summary}
+
+Table~\ref{tab:accuracy} shows the accuracy of the six main models, and Table~\ref{tab:tests} shows the planned comparisons. Appendix~\ref{app:all} contains the results of all 13 models.
+
+\begin{table}[t]
+\centering
+\caption{Test accuracy (\%), mean $\pm$ SD over 30 seeds.}
+\label{tab:accuracy}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{3}{c}{First study} & \multicolumn{3}{c}{Confirmation run} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Model & Moons & Circles & Br. cancer & Moons & Circles & Br. cancer \\
+\midrule
+QSVM, fixed ZZ & 58.5 $\pm$ 1.9 & 63.7 $\pm$ 2.1 & 62.6 $\pm$ 0.6 & 58.8 $\pm$ 1.9 & 64.0 $\pm$ 2.4 & 62.0 $\pm$ 1.3 \\
+QSVM, tuned ZZ & 91.5 $\pm$ 1.3 & 82.1 $\pm$ 0.9 & 93.8 $\pm$ 2.7 & 92.0 $\pm$ 1.2 & 81.7 $\pm$ 1.0 & 94.0 $\pm$ 2.5 \\
+VQC & 90.6 $\pm$ 2.7 & 80.6 $\pm$ 1.5 & 92.8 $\pm$ 2.4 & 91.7 $\pm$ 2.1 & 81.0 $\pm$ 1.3 & 94.1 $\pm$ 2.6 \\
+VQC, frozen circuit & 87.1 $\pm$ 3.5 & 80.0 $\pm$ 2.1 & 89.0 $\pm$ 5.7 & 89.8 $\pm$ 2.7 & 80.0 $\pm$ 2.0 & 92.1 $\pm$ 3.4 \\
+VQC, classical layer & 91.5 $\pm$ 3.7 & 81.5 $\pm$ 1.9 & 94.7 $\pm$ 2.9 & 92.7 $\pm$ 1.7 & 80.8 $\pm$ 1.6 & 95.0 $\pm$ 1.7 \\
+RBF-SVM & 92.7 $\pm$ 0.8 & 82.3 $\pm$ 1.0 & 93.2 $\pm$ 2.6 & 92.2 $\pm$ 1.3 & 82.3 $\pm$ 0.8 & 93.1 $\pm$ 3.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{The 18 planned comparisons: differences in accuracy (pp), with 95\% confidence intervals and Holm-adjusted $p$-values for the confirmation run. ``Better'' and ``worse'' refer to the first model of a pair. A dagger marks a significant difference that lies within $\pm 2$~pp.}
+\label{tab:tests}
+\small
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}llrlrlll@{}}
+\toprule
+& & \multicolumn{2}{c}{First study} & \multicolumn{4}{c}{Confirmation run} \\
+\cmidrule(lr){3-4}\cmidrule(l){5-8}
+Comparison & Dataset & Diff. & Result & Diff. & 95\% interval & $p$ & Result \\
+\midrule
+Tuned ZZ $-$ fixed ZZ & Moons & $+33.0$ & better & $+33.2$ & [32.4, 34.0] & $<0.001$ & better \\
+ & Circles & $+18.4$ & better & $+17.7$ & [16.7, 18.7] & $<0.001$ & better \\
+ & Breast cancer & $+31.2$ & better & $+32.0$ & [28.7, 35.4] & $<0.001$ & better \\
+\addlinespace
+Tuned ZZ $-$ RBF-SVM & Moons & $-1.2$ & worse$^\dagger$ & $-0.2$ & [$-0.4$, 0.04] & 0.956 & equivalent \\
+ & Circles & $-0.2$ & equivalent & $-0.6$ & [$-1.0$, $-0.3$] & 0.012 & worse$^\dagger$ \\
+ & Breast cancer & $+0.6$ & undecided & $+0.9$ & [$-3.0$, 4.8] & 1 & undecided \\
+\addlinespace
+VQC $-$ RBF-SVM & Moons & $-2.1$ & worse & $-0.5$ & [$-1.3$, 0.3] & 1 & equivalent \\
+ & Circles & $-1.6$ & worse & $-1.3$ & [$-1.7$, $-0.9$] & $<0.001$ & worse$^\dagger$ \\
+ & Breast cancer & $-0.4$ & undecided & $+1.0$ & [$-2.7$, 4.7] & 1 & undecided \\
+\addlinespace
+VQC $-$ tuned ZZ & Moons & $-0.9$ & equivalent & $-0.3$ & [$-1.1$, 0.5] & 1 & equivalent \\
+ & Circles & $-1.5$ & worse$^\dagger$ & $-0.7$ & [$-1.2$, $-0.1$] & 0.142 & equivalent \\
+ & Breast cancer & $-1.0$ & undecided & $+0.1$ & [$-3.6$, 3.8] & 1 & undecided \\
+\addlinespace
+VQC $-$ frozen circuit & Moons & $+3.5$ & better & $+1.8$ & [0.7, 2.9] & 0.024 & better \\
+ & Circles & $+0.6$ & equivalent & $+1.1$ & [0.5, 1.6] & 0.007 & better$^\dagger$ \\
+ & Breast cancer & $+3.8$ & undecided & $+2.0$ & [$-2.5$, 6.5] & 1 & undecided \\
+\addlinespace
+VQC $-$ classical layer & Moons & $-0.9$ & equivalent & $-1.0$ & [$-1.7$, $-0.3$] & 0.060 & equivalent \\
+ & Circles & $-0.9$ & equivalent & $+0.3$ & [$-0.4$, 1.0] & 1 & equivalent \\
+ & Breast cancer & $-1.8$ & undecided & $-1.0$ & [$-3.5$, 1.6] & 1 & undecided \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Of the eight significant differences in the first study, five were confirmed. The other three disappeared: on moons, the deficits of the tuned QSVM and of the VQC against the RBF-SVM, and on circles, the deficit of the VQC against the tuned QSVM. In all seven cases in which the first study had placed a difference within the margin of $\pm 2$~pp, the confirmation run did so again. Apart from the effect of the feature scale, all comparisons on breast cancer remain undecided in both studies.
+
+The conclusions about differences do not depend on the choice of the test. Wilcoxon signed-rank tests or sign-flip permutation tests in place of the $t$-tests on moons and circles change none of them, in either study. One comparison is borderline: the advantage of the classical layer over the circuit on moons has an adjusted $p$-value of 0.060 with the $t$-test, 0.125 with the Wilcoxon test, and 0.051 with the permutation test. If the equivalence tests are adjusted with Holm's method as well, all equivalences of the confirmation run remain, while three of the seven in the first study are lost.
+
+\subsection{Visual Diagnostics}
+\label{sec:visual}
+
+Figure~\ref{fig:matrices} shows three kernel matrices for the same training data. The kernel of version~3 has the same value everywhere, including the diagonal. The corrected kernel with unscaled features has a diagonal of 1, but 95\% of the other entries are below 0.21. Each sample resembles little but itself. With a tuned scale, the entries are large and vary smoothly. Samples of the same class are on average only slightly more similar (0.92) than samples of different classes (0.89). The SVM has to work with small differences, which matters for the results with finite shots in Section~\ref{sec:noise}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/kernel_matrices.pdf}
+\caption{Kernel matrices of the 210 training samples of one seed (moons, seed 2001), sorted by class and, within a class, by the first feature. (a)~Kernel as computed by the code of version~3, constant at 1/16. (b)~Corrected ZZ kernel on unscaled features. (c)~Corrected ZZ kernel with the feature scale selected in the confirmation run, $s=0.02$.}
+\label{fig:matrices}
+\end{figure}
+
+Figure~\ref{fig:seeds} shows the accuracy for every seed of the confirmation run, and Fig.~\ref{fig:comparisons} shows the planned comparisons of both studies.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/seeds.pdf}
+\caption{Test accuracy in the confirmation run. Each dot is one seed. Boxes show quartiles and medians. Dashed lines mark the accuracy of the optimal classifier.}
+\label{fig:seeds}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/comparisons.pdf}
+\caption{Planned comparisons with 95\% confidence intervals. Filled dots are significant after Holm's correction. The gray band is the equivalence margin of $\pm 2$~pp. The axes of the lower panels differ.}
+\label{fig:comparisons}
+\end{figure}
+
+\subsection{Analysis of the QSVM: Feature Scale or Feature Map? (RQ1)}
+\label{sec:rq1}
+
+\paragraph{Why the unscaled kernel fails.} The ZZFeatureMap was defined for inputs in $(0, 2\pi]$ and multiplies pairs of them. The features of our pipeline reach values of about 11, 15, and 2000 (Section~\ref{sec:scale}). The resulting rotation angles wrap around the circle many times, so even neighboring samples are mapped to very different states. The mean kernel entry of a sample and its nearest neighbor is 0.25 on moons, 0.24 on circles, and 0.06 on breast cancer. On moons, all off-diagonal kernel entries together have a mean of 0.070 and an SD of 0.071. For random states of four qubits, the expected fidelity is $1/16 \approx 0.063$.
+
+\paragraph{Effect of the scale.} One tuned factor raises the accuracy by 33.2~pp on moons, 17.7~pp on circles, and 32.0~pp on breast cancer. These are the largest effects among the planned comparisons. After tuning, the difference to the RBF-SVM is $-0.2$~pp on moons (equivalent) and $-0.6$~pp on circles (significant, but within the margin). Most of the failure is therefore explained by the feature scale and not by the feature map.
+
+\paragraph{Sensitivity (exploratory).} The map is not blameless. Figure~\ref{fig:sweep} varies the scale while all other settings stay fixed. The ZZ kernel tolerates large scales far worse than the other models. On unscaled moons features it reaches 57.2\%, compared with 82.8\% for the angle kernel and 91.0\% for the RBF kernel. Ordinary standardization is not enough either. At $s=1$, where all features are of order one, the ZZ kernel reaches only 63.3\% on moons. Its best scale is 0.05 on moons and 0.1 on circles, ten times smaller than that of the angle kernel (0.5 and 1).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/scale_sweep.pdf}
+\caption{Accuracy as a function of the feature scale $s$ (first study, exploratory, mean over 30 seeds with 95\% confidence intervals). ``None'': unscaled features. All other hyperparameters are fixed at the values selected by tuning. The vertical axes differ.}
+\label{fig:sweep}
+\end{figure}
+
+Theory explains this factor. For small scales and one repetition of the map, the ZZ kernel approaches a Gaussian kernel with the metric $I + \pi^2 Q$, where $Q$ is the signless Laplacian of the entanglement graph~\cite{tekeli2026}. The large terms come from the products $(\pi-x_i)(\pi-x_j)$, which change by about $\pi$ times the change of a feature. For the two repetitions used here, we determined the metric numerically. Near the origin, the ZZ kernel is between 8 and 20 times narrower than the angle kernel, depending on the direction. At the scales selected in the confirmation run, its entries differ from those of the Gaussian kernel with this metric by 0.01 on average on moons, by 0.03 on breast cancer, and by 0.10 on circles. The tuned ZZ kernel is thus almost Gaussian on moons and only roughly so on circles.
+
+\paragraph{Entanglement and trained factors (exploratory).} The angle kernel, which uses no two-qubit gates, performs as well as the tuned ZZ kernel (differences of $+1.0$, $-0.2$, and $+0.3$~pp on moons, circles, and breast cancer). This agrees with earlier observations that entanglement often brings no benefit in such benchmarks~\cite{bowles2024,bhalgami2026,siraj2026}. Training one factor per qubit is not better than tuning one common factor ($-1.5$, $-0.2$, and $-3.0$~pp).
+
+\subsection{Comparison with Classical Baseline (RQ2)}
+\label{sec:rq2}
+
+In none of the 12 comparisons of both studies is a quantum model significantly better than the RBF-SVM. On moons, the confirmation run finds both quantum models equivalent to it. On circles, the RBF-SVM is better than the tuned QSVM by 0.6~pp and better than the VQC by 1.3~pp. Both deficits are significant but lie within the margin. The VQC and the tuned QSVM are equivalent on both datasets.
+
+On breast cancer, the confidence intervals of these comparisons extend about 4~pp in both directions. They exclude large differences but cannot establish equivalence. Logistic regression had the highest mean accuracy there in the first study (95.3\%), so this dataset hardly requires a nonlinear classifier. On moons and circles, logistic regression is clearly inferior (86.2\% and 66.6\%).
+
+An exploratory comparison addresses the VQC directly. The MLP, which is the readout network of the VQC without any circuit, was on average more accurate than the VQC on all three datasets (VQC $-$ MLP: $-2.2$, $-1.2$, and $-2.0$~pp).
+
+\subsection{Analysis of VQC Performance (RQ3)}
+\label{sec:rq3}
+
+\paragraph{Feature scale (exploratory).} The VQC depends on the feature scale as well. Without scaling it loses 18.1~pp on moons, 8.1~pp on circles, and 30.9~pp on breast cancer, although its learning rate, patience, and dropout were tuned for the unscaled features. The sensitivity to the scale is not a peculiarity of kernels.
+
+\paragraph{Training the circuit.} Training the circuit improves the accuracy by 1.8~pp on moons ($p=0.024$) and by 1.1~pp on circles ($p=0.007$) over a circuit with frozen random angles. The result for circles is fragile and loses its significance on a second platform (Section~\ref{sec:platforms}), so only the benefit on moons can be regarded as confirmed. For moons, the first study had estimated 3.5~pp, about twice as much. The main reason is probably the training budget. On the same tuning data, the accuracy of the frozen circuit rose from 87.9\% to 91.4\% when longer training was allowed, that of the trained circuit only from 91.9\% to 92.4\%. The setting selected for the frozen circuit still lies at the edge of the grid, so the benefit of training may shrink further with an even larger budget. An ablation of this kind can overestimate the value of a trained circuit if the control is not trained long enough.
+
+\paragraph{Classical layer.} The classical layer with the same number of parameters is equivalent to the circuit on moons and circles in both studies. On moons, the confirmation run even leans towards the classical layer ($-1.0$~pp for the VQC, [$-1.7$, $-0.3$], $p=0.060$). We find no sign that the circuit contributes something that a small classical layer cannot.
+
+\paragraph{Linear readout (exploratory).} If the readout is linear, the circuit must provide the nonlinearity itself. Training it is then worth much more: 10.7~pp on moons, 8.1~pp on circles, and 10.8~pp on breast cancer. The VQC with a linear readout is on average as accurate as the VQC with 64 hidden units (differences of at most 0.9~pp). A powerful classical readout thus hides what the circuit does, but it is not needed for the accuracy.
+
+\paragraph{Variation across seeds.} Version~3 described the VQC as the more stable model. With a tuned scale, the opposite holds on moons. The SD of the accuracy is 2.1~pp for the VQC and 1.2~pp for the QSVM (Pitman--Morgan test~\cite{morgan1939} of equal variances, not planned, $p=0.004$). On circles, the difference is not significant in the confirmation run (1.3 and 1.0~pp, $p=0.07$).
+
+\subsection{Finite Shots and Gate Noise (RQ4, Exploratory)}
+\label{sec:noise}
+
+The results so far assume exact kernels and expectation values. Here we simulate two sources of error, with the hyperparameters of the first study. \emph{Shots:} every kernel entry and every expectation value is estimated from 1024 or 128 measurements. \emph{Gate noise:} a depolarizing channel with probability $p$ acts after every gate on each qubit that the gate touches. The SVMs are trained on the noisy kernels. The VQC is trained without noise and only evaluated under noise. The two model families should therefore not be ranked against each other. We only compare each model with its own exact result.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/robustness.pdf}
+\caption{Accuracy under finite shots and depolarizing gate noise (first study, exploratory, mean over 30 seeds with 95\% confidence intervals). The middle column follows the protocol, which sets the diagonal of noisy training kernels to~1. The right column repeats the analysis with the diagonal that the noisy circuit returns. The horizontal axis is not to scale.}
+\label{fig:robustness}
+\end{figure}
+
+\paragraph{Shots.} With 1024 shots per kernel entry and no gate noise, the accuracy of the tuned QSVM changes by $-8.8$~pp on moons, $-0.1$~pp on circles, and $-7.7$~pp on breast cancer. The VQC changes by $-2.1$, $-1.4$, and $-1.6$~pp. The large losses of the QSVM occur on the two datasets for which tuning on exact kernels had selected $C=10^4$. On circles, it had selected $C=1$. A small feature scale moves the kernel entries close together, and with a large $C$ the SVM relies on small differences between them, which the sampling error hides. With 1024 shots, the best of the five tested values is $C=10$ on both datasets, but it only reaches 85.6\% on moons and 88.1\% on breast cancer, compared with 91.2\% and 93.8\% for the exact kernels. Hyperparameters that are optimal for exact kernels can be a poor choice for estimated ones.
+
+\paragraph{Gate noise and the diagonal.} Our protocol set the diagonal of every noisy training kernel to 1, because $K(x,x)=1$ is known. Under this rule, gate noise seems to be harmful even without shot noise. At $p=0.1\%$, the tuned QSVM loses 3.7~pp on moons and 4.9~pp on breast cancer. With 1024 shots, its accuracy on moons even falls and rises again (82.4\%, 77.7\%, and 83.7\% at $p=0$, 0.1\%, and 1\%). A follow-up analysis, which was not part of the protocol and ran on the second platform of Section~\ref{sec:platforms}, shows that both effects are caused by the rule and not by the noise. Gate noise shrinks all kernel entries, including the diagonal, whose mean falls to 0.88 at $p=0.1\%$ and to 0.30 at $p=1\%$ on moons. Setting only the diagonal back to 1 adds approximately a multiple of the identity to the kernel, which acts as a strong regularization. If the entries are exact, it cancels the benefit of a large $C$. If they are estimated from shots, the added term first costs accuracy as well. As it grows beyond the sampling errors, it makes the kernel matrix positive definite and helps. With 1024 shots, the smallest eigenvalue on moons rises from $-0.35$ at $p=0$ to 0.35 at $p=1\%$.
+
+If the diagonal is instead taken from the same noisy circuit as all other entries, gate noise of up to $p=1\%$ without shot noise changes the accuracy of the tuned QSVM by no more than about 0.5~pp on any dataset (Fig.~\ref{fig:robustness}, right). At $p=3\%$, the losses lie between 1.5 and 5.7~pp. Bhalgami~\cite{bhalgami2026} and Siraj~B et al.~\cite{siraj2026} made the same observation, found finite shots to be more costly than gate noise, and gave an explanation that fits our results. Depolarizing noise approximately multiplies the kernel by a factor and adds a constant. A constant offset does not change the solution of an SVM, and a factor is equivalent to a different $C$. Gate noise becomes costly in combination with finite shots, because the signal shrinks and the sampling error does not. With 1024 shots, the accuracy on moons then falls steadily, from 82.4\% without noise to 78.1\% at $p=1\%$ and 69.8\% at $p=3\%$.
+
+\paragraph{VQC.} Without shot noise, the VQC tolerates gate noise of $p=0.1\%$ (losses of no more than about 0.3~pp). At $p=1\%$ it loses 2.4, 9.8, and 11.3~pp on moons, circles, and breast cancer. At $p=3\%$ it falls to 55.3\% on circles and to 44.3\% on breast cancer, which is below the share of the larger class. Its readout was never adapted to noisy outputs, so these numbers describe a model that is moved to a noisy device without retraining.
+
+\subsection{Kernel Diagnostics Before Training (RQ5, Exploratory)}
+\label{sec:diagnostics}
+
+A useful diagnostic would flag a broken kernel before any SVM is trained. We fixed a simple rule in the protocol that needs only the training kernel. A kernel is \emph{constant} if the SD of its off-diagonal entries is below $10^{-6}$. It is \emph{nearly diagonal} if its effective rank, the exponential of the entropy of the normalized eigenvalues~\cite{roy2007}, exceeds half of that of a kernel of random states. Otherwise it is \emph{unremarkable}. We applied the rule to five kernels whose type is known: the constant kernel of version~3, the ZZ kernel on unscaled features, and the three tuned quantum kernels. With three datasets, 30 seeds, and exact, 1024-shot, and 128-shot kernels, the rule was correct for all 1{,}350 matrices. Its threshold had been chosen on the tuning seeds of the same datasets, so this is not an independent test.
+
+\begin{table}[t]
+\centering
+\caption{Diagnostics of exact kernels on moons (means over 30 seeds). ``Diagonal'': largest deviation of a diagonal entry from 1. The effective rank is given relative to that of random states.}
+\label{tab:kernels}
+\small
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+Kernel & Diagonal & Mean entry & SD of entries & Eff. rank & Verdict \\
+\midrule
+Version 3 (constant) & 0.94 & 0.0625 & 0 & 0.01 & constant \\
+ZZ, unscaled & 0 & 0.0702 & 0.071 & 0.88 & nearly diagonal \\
+ZZ, tuned scale & 0 & 0.6834 & 0.246 & 0.03 & unremarkable \\
+ZZ, adaptive & 0 & 0.7908 & 0.214 & 0.02 & unremarkable \\
+Angle, tuned scale & 0 & 0.6801 & 0.278 & 0.02 & unremarkable \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:kernels} shows why the mean of the kernel entries is not enough. It is 0.0625 for the constant kernel of version~3 and 0.0702 for the unscaled ZZ kernel on moons. The two values are close for a reason. Averaging over all $2^n$ outcomes always gives $2^{-n}$, and this is also the expected fidelity of two random states of $n$ qubits. An error in the code can thus look like the well-known concentration of kernel values. The diagonal and the spread of the entries tell the two cases apart.
+
+An unremarkable kernel is not necessarily a good one. Among the kernels of the scale sweep that the rule did not flag, the accuracy on circles ranges from 50.0\% to 84.2\%. The rank correlation between the effective rank and the accuracy even changes its sign between datasets ($-0.77$ on moons, $+0.22$ on circles, and $-0.63$ on breast cancer). The best accuracy is reached at intermediate values (Fig.~\ref{fig:rank}), similar to the intermediate zone that Kakavand et al.~\cite{kakavand2026} described. The kernel-target alignment has the same sign on all datasets ($+0.83$, $+0.93$, and $+0.60$), but it uses the labels.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/rank_accuracy.pdf}
+\caption{Accuracy and effective rank, divided by the number of training samples $n$, of the ZZ and angle kernels at all feature scales of Fig.~\ref{fig:sweep} (first study, exploratory, means over 30 seeds).}
+\label{fig:rank}
+\end{figure}
+
+\subsection{Cross Platform Consistency}
+\label{sec:platforms}
+
+Version~3 claimed that identical seeds give identical results across CPU and simulated CUDA environments and that its artifacts are bit-for-bit reproducible. We did not test CUDA. We repeated all 1{,}710 evaluation runs of both studies on a second CPU platform, a Linux computer with an Intel processor, with the same code, library versions, and selected hyperparameters. This check was not part of the protocol.
+
+For models without network training (SVMs and logistic regression), the results are nearly identical. The accuracy is the same in 806 of 810 runs, and the others differ by a single test sample. For the trained networks, they are not. 141 of 900 runs differ, one of them by 10.0~pp. Training amplifies the rounding errors of the processors, and longer training amplifies them more. Among the three networks that appear in both studies, 31 of 270 runs differ in the first study and 105 of 270 in the confirmation run, which allowed up to 1000 epochs. The averages over 30 seeds are much more stable. The largest change of a mean accuracy is 0.6~pp.
+
+Of the 36 conclusions in Table~\ref{tab:tests}, 33 are the same on both platforms. In the other three cases (Table~\ref{tab:platforms}), the difference between the models hardly changes, but a $p$-value crosses the 5\% level. The most important case concerns RQ3. The estimated benefit of training the circuit on circles is no longer significant, because a single VQC run (seed 3012) lost 5.9~pp of accuracy on the second platform. We therefore do not regard this benefit as established. All conclusions about RQ1 and all conclusions about breast cancer are the same on both platforms.
+
+\begin{table}[t]
+\centering
+\caption{The three conclusions that differ between the two platforms. Differences in accuracy (pp) with Holm-adjusted $p$-values. Results as in Table~\ref{tab:tests}.}
+\label{tab:platforms}
+\small
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lllrllrll@{}}
+\toprule
+& & & \multicolumn{3}{c}{Apple M1, macOS} & \multicolumn{3}{c}{Intel, Linux} \\
+\cmidrule(lr){4-6}\cmidrule(l){7-9}
+Comparison & Dataset & Study & Diff. & $p$ & Result & Diff. & $p$ & Result \\
+\midrule
+VQC $-$ tuned ZZ & Circles & First & $-1.5$ & $<0.001$ & worse$^\dagger$ & $-1.6$ & $<0.001$ & worse \\
+VQC $-$ frozen circuit & Circles & Confirmation & $+1.1$ & 0.007 & better$^\dagger$ & $+0.9$ & 0.151 & equivalent \\
+VQC $-$ classical layer & Moons & Confirmation & $-1.0$ & 0.060 & equivalent & $-1.0$ & 0.044 & worse$^\dagger$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion of Results}
+
+Table~\ref{tab:answers} summarizes the answers and the strength of the evidence. The strongest result is the effect of the feature scale, which is large, significant on all three datasets, confirmed on new seeds, and found on both platforms. The weakest results are those on breast cancer, where most comparisons are undecided, and the exploratory ones, which come from one study and need an independent test.
+
+\begin{table}[t]
+\centering
+\caption{Answers to the research questions and strength of the evidence.}
+\label{tab:answers}
+\small
+\begin{tabularx}{\linewidth}{@{}L{0.06\linewidth}YL{0.33\linewidth}@{}}
+\toprule
+ & Answer & Evidence \\
+\midrule
+RQ1 & The QSVM fails because of the feature scale. After tuning, it is within 2~pp of the RBF-SVM on moons and circles. & Planned, confirmed on new seeds, same on both platforms \\
+\addlinespace
+RQ2 & Neither quantum model is significantly better than the RBF-SVM. QSVM and VQC are equivalent on moons and circles. & Planned, confirmed on new seeds; equivalence undecided on breast cancer \\
+\addlinespace
+RQ3 & Training the circuit helps on moons by about 2~pp. A classical layer of the same size does equally well. & Planned, confirmed on moons; uncertain on circles; undecided on breast cancer \\
+\addlinespace
+RQ4 & Finite shots cost up to 8.8~pp where $C$ is large. Gate noise of up to $p=1\%$ alone costs the QSVM about 0.5~pp or less. & Exploratory, one study, simulated noise \\
+\addlinespace
+RQ5 & A simple rule recognizes constant and nearly diagonal kernels but does not predict accuracy. & Exploratory, four qubits \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Discussion}
+
+\subsection{VQC: Modest Gains from Training the Circuit}
+
+Version~3 attributed the accuracy of the VQC to the joint training of circuit and readout. The ablations support only a small part of this explanation. On moons and circles, a random circuit that is never trained comes within about 2~pp of the trained one, and a small classical layer in its place does equally well. The readout with 64 hidden units does most of the work. This is in line with the observations of Chen et al.~\cite{chen2026} for stock ranking and of Thomos and Andronikos~\cite{thomos2026} for intrusion detection.
+
+Our two studies also show how such an ablation can go wrong. With at most 100 epochs, training the circuit seemed to be worth 3.5~pp on moons. With up to 1000 epochs, about half of it remained. The control had needed more training than the model it was compared with. The training budget of the control should be reported and varied before a benefit is attributed to a trained quantum layer.
+
+The variation of the VQC across seeds, which version~3 explained with barren plateaus and local minima, remains unexplained. Barren plateaus are a phenomenon of growing numbers of qubits~\cite{mcclean2018} and not an obvious explanation for four. Part of the variation is numerical. The same run can differ by several points between two processors.
+
+\subsection{QSVM: Three Causes Behind One Number}
+
+Three different causes can produce an accuracy near 50\% in our pipeline. The first is a programming error that makes the kernel constant. The second is a feature scale that is too large for the map, so that every sample resembles little but itself. The third is a feature map that does not suit the data. Version~3 observed the first and reported the third. The corrected experiments show that the second is the main reason why the ZZFeatureMap fails with the original preprocessing, and that little of the third remains after tuning.
+
+The case is also a warning about a plausible explanation. Version~3 explained its result by a kernel matrix that had become ``nearly uniform''. This sounded reasonable, because it resembles the known concentration of quantum kernels~\cite{thanasilp2024}. The matrix was indeed uniform, but exactly so and with the wrong diagonal. Version~3 did not show it.
+
+\subsection{The Persistent Classical Baseline}
+
+A tuned RBF-SVM is as good as or better than every quantum model in the planned comparisons, except where the data do not allow a decision. This is what theory suggests. At small scales, the ZZ kernel approaches a Gaussian kernel~\cite{tekeli2026}, and bandwidth-tuned quantum kernels in general come close to classical ones~\cite{slattery2023,florez2025}. An advantage is expected only for problems whose structure fits the quantum model and is hard to capture classically~\cite{kubler2021,huang2021}, and none of our datasets was chosen for such a structure. Our results therefore say something about this kind of benchmark and not about quantum machine learning in general.
+
+\subsection{Reproducible Is Not the Same as Correct}
+\label{sec:checks}
+
+Version~3 had fixed seeds, configuration files, and logged artifacts. The accuracy of its QSVM can be repeated exactly, and it is wrong. The accuracies of its VQC could not be repeated seed by seed, neither with the settings in the paper nor with those in the code (Section~\ref{sec:six}). Determinism makes an error repeatable, but it does not reveal it. The following checks take a few minutes, and most of them would have revealed the error or the scale problem:
+
+\begin{enumerate}
+    \item \textbf{Check the diagonal.} For a noiseless fidelity kernel, $K(x,x)=1$. The old kernel had $1/16$.
+    \item \textbf{Look at the spread of the entries, not only at their mean.} A constant kernel and a kernel of random states have the same mean, $2^{-n}$.
+    \item \textbf{Compare with a known answer.} For the angle map, the kernel has a closed form. A single pair of samples is enough to detect a wrong readout.
+    \item \textbf{Compare with a second implementation.} The ZZ kernel can be computed with two libraries in a few lines.
+    \item \textbf{Treat a perfect 50\% as a symptom.} On 60 balanced test samples, the accuracy of random guessing has an SD of about 6.5~pp. Six runs at exactly 50.0\% are the signature of a constant prediction and not of a weak model.
+    \item \textbf{Report the scale of the features that enter a circuit, and tune it.} The same holds for the classical models of the comparison.
+    \item \textbf{Repeat trained models on a second platform} before interpreting differences of about one percentage point.
+\end{enumerate}
+
+The analysis of gate noise in Section~\ref{sec:noise} adds an example from our own protocol. Setting the diagonal of a noisy kernel to its known value looks like a harmless improvement, but it created most of the apparent effect of the noise.
+
+\subsection{Limitations and Broader Implications}
+
+The assumptions listed in Section~\ref{sec:limits} limit all conclusions. Three further points matter for the interpretation. First, the general findings are not new, and the diagnosis of one paper does not show how common such errors are. Second, the confirmation run changed the seeds, the search spaces, and the training length at the same time. Where a result differs between the studies, we cannot separate these causes completely. Third, our literature search was not systematic, so we cannot exclude that others have made the same observations about the checks in Section~\ref{sec:checks}.
+
+The broader implication concerns negative results. A failing quantum model is easily accepted, because failures of quantum models are expected. A result of 50\% deserves the same scrutiny as a claimed advantage.
+
+\section{Conclusion \& Future Work}
+
+This paper corrects its previous version. The reported failure of the QSVM was a programming error, and the conclusion that quantum kernels are unstable while variational classifiers are stable is withdrawn. After the correction, the ZZFeatureMap still fails with the original preprocessing, and the reason is the scale of the features. One tuned scale factor raises the accuracy of the QSVM by 17.7 to 33.2~pp. The VQC depends on this scale as well. Once all models are tuned with the same number of candidates, the QSVM, the VQC, and a classical RBF-SVM lie within 2~pp of each other on moons and circles, and neither quantum model is significantly better than the classical one on any dataset. Training the quantum circuit adds about 2~pp on moons, and a classical layer of the same size does equally well. Nothing in these results indicates a quantum advantage, and four simulated qubits could not exclude one.
+
+The methodological lesson is simple. A kernel matrix should be looked at before it is interpreted, and reproducibility should not be mistaken for correctness.
+
+\subsection{Future Work}
+
+\begin{itemize}
+    \item \textbf{Tuning under noise:} The regularization parameter should be tuned on kernels estimated with finite shots, and the VQC should be trained or recalibrated on noisy outputs.
+    \item \textbf{More qubits:} Four qubits are far from the regime in which kernel values concentrate exponentially. The interplay of concentration, feature scale, and shot noise at larger sizes is open.
+    \item \textbf{Longer training of the controls:} The benefit of a trained circuit should be measured as a function of the training budget of the frozen control.
+    \item \textbf{Problem-specific feature maps:} Datasets with a known structure would be a fairer test of quantum kernels than generic benchmarks.
+    \item \textbf{Hardware:} All noise results come from a simple simulated noise model and should be checked on a real device.
+    \item \textbf{Independent replication:} All data and code are public. A replication by others would be worth more than further runs by the author.
+\end{itemize}
+
+\section*{Acknowledgments}
+
+This version was prepared with extensive use of AI assistants (Claude and Claude Code, Anthropic). They were used to find the error in the previous version, to write and run the code, to analyze the results, to search the literature, and to draft the text. The author directed the work and takes full responsibility for its content.
+
+\section*{Data and Code Availability}
+
+The code, the configuration files, the protocol, the plan of the confirmation run, and all raw results are available at \url{https://github.com/rasidi3112/Quantum-Machine-Learning} (version 3.0.0 of the code, commit \texttt{bef569c}, belongs to this version of the paper). The analyses that were added for this paper are in the supplementary archive published with it. They comprise the runs on the second platform (Section~\ref{sec:platforms}), the check of the old F1-scores (Section~\ref{sec:six}), the analysis of the kernel diagonal (Section~\ref{sec:noise}), the additional statistical tests (Sections~\ref{sec:summary} and \ref{sec:rq3}), the numerical checks of the ZZ kernel (Sections~\ref{sec:visual} and \ref{sec:rq1}), and the scripts for the figures. The breast cancer dataset is part of scikit-learn, which also generates moons and circles.
+
+\begin{thebibliography}{99}
+\small
+\setlength{\itemsep}{2pt}
+
+\bibitem{preskill2018} J. Preskill, ``Quantum computing in the NISQ era and beyond,'' \textit{Quantum}, vol. 2, p. 79, 2018, doi: \href{https://doi.org/10.22331/q-2018-08-06-79}{10.22331/q-2018-08-06-79}.
+
+\bibitem{mitarai2018} K. Mitarai, M. Negoro, M. Kitagawa, and K. Fujii, ``Quantum circuit learning,'' \textit{Phys. Rev. A}, vol. 98, p. 032309, 2018, doi: \href{https://doi.org/10.1103/PhysRevA.98.032309}{10.1103/PhysRevA.98.032309}.
+
+\bibitem{schuld2020} M. Schuld, A. Bocharov, K. M. Svore, and N. Wiebe, ``Circuit-centric quantum classifiers,'' \textit{Phys. Rev. A}, vol. 101, p. 032308, 2020, doi: \href{https://doi.org/10.1103/PhysRevA.101.032308}{10.1103/PhysRevA.101.032308}.
+
+\bibitem{cerezo2021} M. Cerezo, A. Arrasmith, R. Babbush, et al., ``Variational quantum algorithms,'' \textit{Nature Reviews Physics}, vol. 3, pp. 625--644, 2021, doi: \href{https://doi.org/10.1038/s42254-021-00348-9}{10.1038/s42254-021-00348-9}.
+
+\bibitem{havlicek2019} V. Havl\'i\v{c}ek, A. D. C\'orcoles, K. Temme, et al., ``Supervised learning with quantum-enhanced feature spaces,'' \textit{Nature}, vol. 567, pp. 209--212, 2019, doi: \href{https://doi.org/10.1038/s41586-019-0980-2}{10.1038/s41586-019-0980-2}.
+
+\bibitem{schuld2019} M. Schuld and N. Killoran, ``Quantum machine learning in feature Hilbert spaces,'' \textit{Phys. Rev. Lett.}, vol. 122, p. 040504, 2019, doi: \href{https://doi.org/10.1103/PhysRevLett.122.040504}{10.1103/PhysRevLett.122.040504}.
+
+\bibitem{cortes1995} C. Cortes and V. Vapnik, ``Support-vector networks,'' \textit{Machine Learning}, vol. 20, pp. 273--297, 1995, doi: \href{https://doi.org/10.1007/BF00994018}{10.1007/BF00994018}.
+
+\bibitem{rasidi2025} A. Rasidi, ``Reproducible benchmarks reveal instability of quantum kernel methods versus stability of hybrid variational classifiers on NISQ simulators,'' version 3, Zenodo, 2025, doi: \href{https://doi.org/10.5281/zenodo.17644225}{10.5281/zenodo.17644225}.
+
+\bibitem{shaydulin2022} R. Shaydulin and S. M. Wild, ``Importance of kernel bandwidth in quantum machine learning,'' \textit{Phys. Rev. A}, vol. 106, p. 042407, 2022, doi: \href{https://doi.org/10.1103/PhysRevA.106.042407}{10.1103/PhysRevA.106.042407}.
+
+\bibitem{canatar2023} A. Canatar, E. Peters, C. Pehlevan, S. M. Wild, and R. Shaydulin, ``Bandwidth enables generalization in quantum kernel models,'' \textit{Transactions on Machine Learning Research}, 2023, arXiv: \href{https://arxiv.org/abs/2206.06686}{2206.06686}.
+
+\bibitem{bowles2024} J. Bowles, S. Ahmed, and M. Schuld, ``Better than classical? The subtle art of benchmarking quantum machine learning models,'' 2024, arXiv: \href{https://arxiv.org/abs/2403.07059}{2403.07059}.
+
+\bibitem{schnabel2025} J. Schnabel and M. Roth, ``Quantum kernel methods under scrutiny: a benchmarking study,'' \textit{Quantum Machine Intelligence}, vol. 7, p. 58, 2025, doi: \href{https://doi.org/10.1007/s42484-025-00273-5}{10.1007/s42484-025-00273-5}.
+
+\bibitem{bhalgami2026} R. Bhalgami, ``Empirical evaluation of quantum kernel methods for classification: A comparative study with classical kernels,'' 2026, arXiv: \href{https://arxiv.org/abs/2610.42029}{2610.42029}.
+
+\bibitem{siraj2026} M. Siraj B, G. Habib, and S. Ruban, ``Matched but not better: An equivalence-tested benchmark of quantum machine learning on six clinical datasets and the QML-Health-READY reporting framework,'' 2026, arXiv: \href{https://arxiv.org/abs/2611.05442}{2611.05442}.
+
+\bibitem{broughton2020} M. Broughton, G. Verdon, T. McCourt, et al., ``TensorFlow Quantum: A software framework for quantum machine learning,'' 2020, arXiv: \href{https://arxiv.org/abs/2003.02989}{2003.02989}.
+
+\bibitem{qiskit2024} A. Javadi-Abhari, M. Treinish, K. Krsulich, et al., ``Quantum computing with Qiskit,'' 2024, arXiv: \href{https://arxiv.org/abs/2405.08810}{2405.08810}.
+
+\bibitem{bergholm2018} V. Bergholm, J. Izaac, M. Schuld, et al., ``PennyLane: Automatic differentiation of hybrid quantum-classical computations,'' 2018, arXiv: \href{https://arxiv.org/abs/1811.04968}{1811.04968}.
+
+\bibitem{paszke2019} A. Paszke, S. Gross, F. Massa, et al., ``PyTorch: An imperative style, high-performance deep learning library,'' in \textit{Advances in Neural Information Processing Systems}, vol. 32, 2019, arXiv: \href{https://arxiv.org/abs/1912.01703}{1912.01703}.
+
+\bibitem{pedregosa2011} F. Pedregosa, G. Varoquaux, A. Gramfort, et al., ``Scikit-learn: Machine learning in Python,'' \textit{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+
+\bibitem{slattery2023} L. Slattery, R. Shaydulin, S. Chakrabarti, et al., ``Numerical evidence against advantage with quantum fidelity kernels on classical data,'' \textit{Phys. Rev. A}, vol. 107, p. 062417, 2023, doi: \href{https://doi.org/10.1103/PhysRevA.107.062417}{10.1103/PhysRevA.107.062417}.
+
+\bibitem{florez2025} R. Fl\'orez-Ablan, M. Roth, and J. Schnabel, ``On the similarity of bandwidth-tuned quantum kernels and classical kernels,'' \textit{Quantum Science and Technology}, vol. 10, no. 3, p. 035051, 2025, doi: \href{https://doi.org/10.1088/2058-9565/ade7ad}{10.1088/2058-9565/ade7ad}.
+
+\bibitem{tekeli2026} E. Tekeli, ``The ZZ feature map induces a signless Laplacian metric: a closed-form classical surrogate for quantum kernel regression,'' 2026, arXiv: \href{https://arxiv.org/abs/2608.29422}{2608.29422}.
+
+\bibitem{thanasilp2024} S. Thanasilp, S. Wang, M. Cerezo, and Z. Holmes, ``Exponential concentration in quantum kernel methods,'' \textit{Nature Communications}, vol. 15, p. 5200, 2024, doi: \href{https://doi.org/10.1038/s41467-024-49287-w}{10.1038/s41467-024-49287-w}.
+
+\bibitem{kubler2021} J. M. K\"ubler, S. Buchholz, and B. Sch\"olkopf, ``The inductive bias of quantum kernels,'' in \textit{Advances in Neural Information Processing Systems}, vol. 34, 2021, arXiv: \href{https://arxiv.org/abs/2106.03747}{2106.03747}.
+
+\bibitem{kakavand2026} S. Kakavand, C. Strohmeyer, and M. Schlotter, ``Benchmarking quantum kernel support vector machines against classical baselines on tabular data: A rigorous empirical study with hardware validation,'' 2026, arXiv: \href{https://arxiv.org/abs/2604.18837}{2604.18837}.
+
+\bibitem{melegari2026} D. Melegari, A. Verri, and P. Solinas, ``Adaptive quantum kernels for small-data classification,'' 2026, arXiv: \href{https://arxiv.org/abs/2612.02666}{2612.02666}.
+
+\bibitem{chen2026} C.-S. Chen, X. Zhang, E.-J. Kuo, et al., ``Trained, frozen, or absent: Identifying what a quantum layer contributes to cross-sectional equity ranking,'' 2026, arXiv: \href{https://arxiv.org/abs/2611.10801}{2611.10801}.
+
+\bibitem{gillani2026} S. A. Gillani, M. S. A. Baig, S. M. Shah, et al., ``How quantum is the advantage? A fair, calibration- and noise-aware benchmark and attribution audit of quantum machine learning for network intrusion detection,'' 2026, arXiv: \href{https://arxiv.org/abs/2608.18155}{2608.18155}.
+
+\bibitem{thomos2026} A. Thomos and T. Andronikos, ``Where does a variational quantum classifier lose accuracy? Angle encoding, readout and the fidelity-kernel reference in cyberattack detection,'' 2026, arXiv: \href{https://arxiv.org/abs/2611.00885}{2611.00885}.
+
+\bibitem{street1993} W. N. Street, W. H. Wolberg, and O. L. Mangasarian, ``Nuclear feature extraction for breast tumor diagnosis,'' in \textit{Biomedical Image Processing and Biomedical Visualization, Proc. SPIE}, vol. 1905, pp. 861--870, 1993, doi: \href{https://doi.org/10.1117/12.148698}{10.1117/12.148698}.
+
+\bibitem{kingma2015} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \textit{International Conference on Learning Representations}, 2015, arXiv: \href{https://arxiv.org/abs/1412.6980}{1412.6980}.
+
+\bibitem{cortes2012} C. Cortes, M. Mohri, and A. Rostamizadeh, ``Algorithms for learning kernels based on centered alignment,'' \textit{Journal of Machine Learning Research}, vol. 13, pp. 795--828, 2012, arXiv: \href{https://arxiv.org/abs/1203.0550}{1203.0550}.
+
+\bibitem{hubregtsen2022} T. Hubregtsen, D. Wierichs, E. Gil-Fuster, et al., ``Training quantum embedding kernels on near-term quantum computers,'' \textit{Phys. Rev. A}, vol. 106, p. 042431, 2022, doi: \href{https://doi.org/10.1103/PhysRevA.106.042431}{10.1103/PhysRevA.106.042431}.
+
+\bibitem{nadeau2003} C. Nadeau and Y. Bengio, ``Inference for the generalization error,'' \textit{Machine Learning}, vol. 52, pp. 239--281, 2003, doi: \href{https://doi.org/10.1023/A:1024068626366}{10.1023/A:1024068626366}.
+
+\bibitem{holm1979} S. Holm, ``A simple sequentially rejective multiple test procedure,'' \textit{Scandinavian Journal of Statistics}, vol. 6, no. 2, pp. 65--70, 1979.
+
+\bibitem{schuirmann1987} D. J. Schuirmann, ``A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability,'' \textit{Journal of Pharmacokinetics and Biopharmaceutics}, vol. 15, pp. 657--680, 1987, doi: \href{https://doi.org/10.1007/BF01068419}{10.1007/BF01068419}.
+
+\bibitem{lakens2017} D. Lakens, ``Equivalence tests: A practical primer for $t$ tests, correlations, and meta-analyses,'' \textit{Social Psychological and Personality Science}, vol. 8, no. 4, pp. 355--362, 2017, doi: \href{https://doi.org/10.1177/1948550617697177}{10.1177/1948550617697177}.
+
+\bibitem{morgan1939} W. A. Morgan, ``A test for the significance of the difference between the two variances in a sample from a normal bivariate population,'' \textit{Biometrika}, vol. 31, no. 1--2, pp. 13--19, 1939, doi: \href{https://doi.org/10.1093/biomet/31.1-2.13}{10.1093/biomet/31.1-2.13}.
+
+\bibitem{roy2007} O. Roy and M. Vetterli, ``The effective rank: A measure of effective dimensionality,'' in \textit{15th European Signal Processing Conference (EUSIPCO)}, pp. 606--610, 2007, doi: \href{https://doi.org/10.5281/zenodo.40328}{10.5281/zenodo.40328}.
+
+\bibitem{mcclean2018} J. R. McClean, S. Boixo, V. N. Smelyanskiy, R. Babbush, and H. Neven, ``Barren plateaus in quantum neural network training landscapes,'' \textit{Nature Communications}, vol. 9, p. 4812, 2018, doi: \href{https://doi.org/10.1038/s41467-018-07090-4}{10.1038/s41467-018-07090-4}.
+
+\bibitem{huang2021} H.-Y. Huang, M. Broughton, M. Mohseni, et al., ``Power of data in quantum machine learning,'' \textit{Nature Communications}, vol. 12, p. 2631, 2021, doi: \href{https://doi.org/10.1038/s41467-021-22539-9}{10.1038/s41467-021-22539-9}.
+
+\bibitem{schuld2021} M. Schuld, R. Sweke, and J. J. Meyer, ``Effect of data encoding on the expressive power of variational quantum-machine-learning models,'' \textit{Phys. Rev. A}, vol. 103, p. 032430, 2021, doi: \href{https://doi.org/10.1103/PhysRevA.103.032430}{10.1103/PhysRevA.103.032430}.
+
+\bibitem{kandala2017} A. Kandala, A. Mezzacapo, K. Temme, et al., ``Hardware-efficient variational quantum eigensolver for small molecules and quantum magnets,'' \textit{Nature}, vol. 549, pp. 242--246, 2017, doi: \href{https://doi.org/10.1038/nature23879}{10.1038/nature23879}.
+
+\bibitem{abbas2021} A. Abbas, D. Sutter, C. Zoufal, et al., ``The power of quantum neural networks,'' \textit{Nature Computational Science}, vol. 1, pp. 403--409, 2021, doi: \href{https://doi.org/10.1038/s43588-021-00084-1}{10.1038/s43588-021-00084-1}.
+
+\end{thebibliography}
+
+\appendix
+
+\section{Further Corrections to Version 3}
+\label{app:errors}
+
+The following errors of version~3 do not affect the results of this version, but readers of the old paper should know them.
+
+\begin{itemize}
+    \item \textbf{Simulator and feature map:} The paper described a ZZFeatureMap simulated with Qiskit Aer. The code used one $R_Y$ rotation per feature, followed by fixed gates, and PennyLane's \texttt{default.qubit} simulator.
+    \item \textbf{Preprocessing:} The paper mentioned a scaling of the features. It did not mention the polynomial expansion and the PCA that the code applied before the circuits.
+    \item \textbf{VQC settings:} The paper listed a learning rate of 0.001, 64 hidden units, up to 100 epochs, and a patience of 10. The configuration file in the repository had a learning rate of 0.004, 48 hidden units, up to 40 epochs, and a patience of 8, and the split was 195/45/60 instead of 210/30/60. The encoding in the code also differed from the one described.
+    \item \textbf{Best weights:} The training code stored a reference to the weights instead of a copy. The ``best'' weights were therefore overwritten in every epoch, and each VQC was evaluated with the weights of its last epoch.
+    \item \textbf{Table 2 of version 3:} The mean ROC-AUC of the QSVM was given as 0.516, but the values in Table~1 average 0.523. The SD of the VQC accuracy was given as 5.75\%, but the values in Table~1 give 5.93\%. The SD of the F1-score of the QSVM was given as 0.365, but they give 0.344.
+    \item \textbf{Figure 2 of version 3:} The confusion matrix of the QSVM for seed 1001 has all predictions in class 1. This gives an F1-score of 0.667, not 0 as stated next to the matrix and in Table~1.
+    \item \textbf{Role of the seed:} Section 3.1 stated that all runs share the same data. According to Section 4.1, every run had its own \texttt{random\_state}. In the code, this value controls the data and their split. Contrary to Section 4.1, it does not control the initial weights of the VQC, which depend on a separate option.
+    \item \textbf{Baseline:} The results of the classical SVM were reported only as ``above 85\%'', without a table, and the repository did not contain the baseline.
+    \item \textbf{Literature:} The article on data encoding cited as Reference 3 is by Schuld, Sweke, and Meyer and appeared in volume 103 of \textit{Physical Review A}~\cite{schuld2021}. The hardware-efficient ansatz was introduced by Kandala et al.~\cite{kandala2017}, not by Mitarai et al. The article by Abbas et al.~\cite{abbas2021} studies the capacity of quantum neural networks, not the inductive bias of quantum kernels.
+\end{itemize}
+
+\section{Search Spaces and Selected Hyperparameters}
+\label{app:tuning}
+
+Table~\ref{tab:grids} lists the search spaces and Table~\ref{tab:selected} the selected values.
+
+\begin{table}[tp]
+\centering
+\caption{Search spaces. All combinations of the listed values are candidates. $s$: feature scale, $\eta$: learning rate, $P$: patience (epochs), $d$: dropout rate, $T$ and $\eta_a$: number of steps and learning rate of the alignment training.}
+\label{tab:grids}
+\small
+\begin{tabularx}{\linewidth}{@{}L{0.30\linewidth}Y@{}}
+\toprule
+Model & Values \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{First study (30 candidates per model)}} \\
+VQC and its variants on scaled features, MLP & $s \in \{0.1, 0.2, 0.5, 1, 2\}$, $\eta \in \{0.003, 0.01, 0.03\}$, $P \in \{10, 30\}$ \\
+VQC, unscaled features & $\eta \in \{0.001, 0.003, 0.01, 0.03, 0.1\}$, $P \in \{10, 30\}$, $d \in \{0, 0.15, 0.3\}$ \\
+QSVM, tuned ZZ & $s \in \{0.02, 0.05, 0.1, 0.2, 0.5, 1\}$, $C \in \{1, 10, 10^2, 10^3, 10^4\}$ \\
+QSVM, angle; RBF-SVM & $s \in \{0.2, 0.5, 1, 2, 5, 10\}$, $C \in \{1, 10, 10^2, 10^3, 10^4\}$ \\
+QSVM, adaptive ZZ & $T \in \{10, 30, 100\}$, $\eta_a \in \{0.05, 0.2\}$, $C \in \{1, 10, 10^2, 10^3, 10^4\}$ \\
+QSVM, fixed ZZ & 30 values of $C$ from $10^{-3}$ to $10^4$ \\
+Logistic regression & 30 values of $C$ from $10^{-4}$ to $10^3$ \\
+\midrule
+\multicolumn{2}{@{}l}{\emph{Confirmation run (54 candidates per model)}} \\
+VQC; VQC, frozen circuit & $s \in \{0.05, 0.1, 0.2, 0.5, 1, 2\}$, $\eta \in \{0.01, 0.03, 0.1\}$, $P \in \{30, 100, 300\}$ \\
+VQC, classical layer & $s \in \{0.2, 0.5, 1, 2, 5, 10\}$, $\eta \in \{0.01, 0.03, 0.1\}$, $P \in \{30, 100, 300\}$ \\
+QSVM, tuned ZZ & $s \in \{0.01, 0.02, 0.05, 0.1, 0.2, 0.5\}$, $C \in \{10^{-2}, 10^{-1}, \dots, 10^6\}$ \\
+RBF-SVM & $s \in \{0.1, 0.2, 0.5, 1, 2, 5\}$, $C \in \{10^{-2}, 10^{-1}, \dots, 10^6\}$ \\
+QSVM, fixed ZZ & 54 values of $C$ from $10^{-3}$ to $10^6$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[tp]
+\centering
+\caption{Selected hyperparameters. Symbols as in Table~\ref{tab:grids}. An asterisk marks a value at the edge of its grid (only for grids with at least three values).}
+\label{tab:selected}
+\footnotesize
+\setlength{\tabcolsep}{3.3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Model & Moons & Circles & Breast cancer \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{First study}} \\
+VQC & $s{=}0.2,\,\eta{=}0.01,\,P{=}30$ & $s{=}0.1{}^{*},\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}1,\,\eta{=}0.01,\,P{=}10$ \\
+VQC, frozen circuit & $s{=}0.2,\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}0.2,\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}0.2,\,\eta{=}0.03{}^{*},\,P{=}30$ \\
+VQC, classical layer & $s{=}2{}^{*},\,\eta{=}0.01,\,P{=}30$ & $s{=}1,\,\eta{=}0.01,\,P{=}30$ & $s{=}1,\,\eta{=}0.01,\,P{=}30$ \\
+VQC, linear readout & $s{=}0.5,\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}0.5,\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}1,\,\eta{=}0.03{}^{*},\,P{=}30$ \\
+Frozen circuit, linear readout & $s{=}0.1{}^{*},\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}0.2,\,\eta{=}0.03{}^{*},\,P{=}30$ & $s{=}2{}^{*},\,\eta{=}0.03{}^{*},\,P{=}10$ \\
+VQC, unscaled features & $\eta{=}0.01,\,P{=}30,\,d{=}0.3{}^{*}$ & $\eta{=}0.03,\,P{=}30,\,d{=}0.15$ & $\eta{=}0.003,\,P{=}10,\,d{=}0.15$ \\
+MLP & $s{=}2{}^{*},\,\eta{=}0.01,\,P{=}30$ & $s{=}2{}^{*},\,\eta{=}0.01,\,P{=}30$ & $s{=}1,\,\eta{=}0.01,\,P{=}30$ \\
+QSVM, tuned ZZ & $s{=}0.05,\,C{=}10^{4}{}^{*}$ & $s{=}0.1,\,C{=}1{}^{*}$ & $s{=}0.1,\,C{=}10^{4}{}^{*}$ \\
+QSVM, fixed ZZ & $C{=}2.4$ & $C{=}0.26$ & $C{=}0.45$ \\
+QSVM, adaptive ZZ & $T{=}10{}^{*},\,\eta_a{=}0.05,\,C{=}10^{4}{}^{*}$ & $T{=}100{}^{*},\,\eta_a{=}0.05,\,C{=}1{}^{*}$ & $T{=}100{}^{*},\,\eta_a{=}0.05,\,C{=}100$ \\
+QSVM, angle & $s{=}0.5,\,C{=}10^{4}{}^{*}$ & $s{=}2,\,C{=}1{}^{*}$ & $s{=}2,\,C{=}10^{4}{}^{*}$ \\
+RBF-SVM & $s{=}1,\,C{=}10$ & $s{=}1,\,C{=}1{}^{*}$ & $s{=}2,\,C{=}10^{4}{}^{*}$ \\
+Logistic regression & $C{=}574$ & $C{=}0.026$ & $C{=}10^{3}{}^{*}$ \\
+\midrule
+\multicolumn{4}{@{}l}{\emph{Confirmation run}} \\
+VQC & $s{=}0.1,\,\eta{=}0.01{}^{*},\,P{=}300{}^{*}$ & $s{=}0.2,\,\eta{=}0.01{}^{*},\,P{=}100$ & $s{=}0.2,\,\eta{=}0.03,\,P{=}300{}^{*}$ \\
+VQC, frozen circuit & $s{=}0.1,\,\eta{=}0.01{}^{*},\,P{=}300{}^{*}$ & $s{=}0.2,\,\eta{=}0.01{}^{*},\,P{=}100$ & $s{=}0.2,\,\eta{=}0.03,\,P{=}300{}^{*}$ \\
+VQC, classical layer & $s{=}2,\,\eta{=}0.01{}^{*},\,P{=}100$ & $s{=}1,\,\eta{=}0.01{}^{*},\,P{=}30{}^{*}$ & $s{=}0.5,\,\eta{=}0.01{}^{*},\,P{=}100$ \\
+QSVM, tuned ZZ & $s{=}0.02,\,C{=}10^{6}{}^{*}$ & $s{=}0.1,\,C{=}1$ & $s{=}0.1,\,C{=}10^{6}{}^{*}$ \\
+QSVM, fixed ZZ & $C{=}1.68$ & $C{=}0.35$ & $C{=}0.52$ \\
+RBF-SVM & $s{=}0.2,\,C{=}10^{5}$ & $s{=}1,\,C{=}0.1$ & $s{=}1,\,C{=}10^{5}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results of All Models}
+\label{app:all}
+
+Table~\ref{tab:all} shows the accuracy and the ROC-AUC of all 13 models of the first study. Table~\ref{tab:secondary} shows the secondary metrics of the confirmation run. Table~\ref{tab:exploratory} lists the exploratory comparisons. They were selected before the main runs, but they are not part of the planned tests, and their intervals are not adjusted for multiple comparisons.
+
+\begin{table}[htp]
+\centering
+\caption{First study: test accuracy (mean $\pm$ SD over 30 seeds) and mean ROC-AUC of all models.}
+\label{tab:all}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Moons} & \multicolumn{2}{c}{Circles} & \multicolumn{2}{c}{Breast cancer} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Model & Acc. (\%) & AUC & Acc. (\%) & AUC & Acc. (\%) & AUC \\
+\midrule
+VQC & 90.6 $\pm$ 2.7 & 0.970 & 80.6 $\pm$ 1.5 & 0.889 & 92.8 $\pm$ 2.4 & 0.974 \\
+VQC, frozen circuit & 87.1 $\pm$ 3.5 & 0.948 & 80.0 $\pm$ 2.1 & 0.884 & 89.0 $\pm$ 5.7 & 0.938 \\
+VQC, classical layer & 91.5 $\pm$ 3.7 & 0.970 & 81.5 $\pm$ 1.9 & 0.893 & 94.7 $\pm$ 2.9 & 0.989 \\
+VQC, linear readout & 91.5 $\pm$ 2.1 & 0.971 & 81.5 $\pm$ 1.9 & 0.891 & 92.8 $\pm$ 2.4 & 0.973 \\
+Frozen circuit, linear readout & 80.8 $\pm$ 4.7 & 0.895 & 73.4 $\pm$ 4.3 & 0.770 & 82.0 $\pm$ 6.0 & 0.876 \\
+VQC, unscaled features & 72.5 $\pm$ 4.1 & 0.792 & 72.6 $\pm$ 2.1 & 0.794 & 62.0 $\pm$ 1.7 & 0.510 \\
+MLP & 92.8 $\pm$ 1.8 & 0.978 & 81.8 $\pm$ 1.8 & 0.904 & 94.8 $\pm$ 2.6 & 0.988 \\
+QSVM, tuned ZZ & 91.5 $\pm$ 1.3 & 0.963 & 82.1 $\pm$ 0.9 & 0.899 & 93.8 $\pm$ 2.7 & 0.961 \\
+QSVM, fixed ZZ & 58.5 $\pm$ 1.9 & 0.617 & 63.7 $\pm$ 2.1 & 0.687 & 62.6 $\pm$ 0.6 & 0.492 \\
+QSVM, adaptive ZZ & 90.0 $\pm$ 1.9 & 0.960 & 81.9 $\pm$ 0.9 & 0.891 & 90.8 $\pm$ 3.5 & 0.960 \\
+QSVM, angle & 92.5 $\pm$ 1.0 & 0.973 & 81.9 $\pm$ 1.1 & 0.889 & 94.1 $\pm$ 2.2 & 0.968 \\
+RBF-SVM & 92.7 $\pm$ 0.8 & 0.965 & 82.3 $\pm$ 1.0 & 0.890 & 93.2 $\pm$ 2.6 & 0.972 \\
+Logistic regression & 86.2 $\pm$ 0.7 & 0.952 & 66.6 $\pm$ 3.7 & 0.646 & 95.3 $\pm$ 1.9 & 0.989 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htp]
+\centering
+\caption{Confirmation run: mean F1-score and ROC-AUC over 30 seeds.}
+\label{tab:secondary}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{Moons} & \multicolumn{2}{c}{Circles} & \multicolumn{2}{c}{Breast cancer} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Model & F1 & AUC & F1 & AUC & F1 & AUC \\
+\midrule
+QSVM, fixed ZZ & 0.589 & 0.621 & 0.577 & 0.689 & 0.764 & 0.504 \\
+QSVM, tuned ZZ & 0.920 & 0.968 & 0.824 & 0.893 & 0.953 & 0.958 \\
+VQC & 0.918 & 0.974 & 0.819 & 0.894 & 0.954 & 0.984 \\
+VQC, frozen circuit & 0.900 & 0.965 & 0.811 & 0.885 & 0.938 & 0.962 \\
+VQC, classical layer & 0.927 & 0.976 & 0.813 & 0.888 & 0.961 & 0.988 \\
+RBF-SVM & 0.922 & 0.969 & 0.819 & 0.898 & 0.946 & 0.967 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htp]
+\centering
+\caption{Exploratory comparisons of the first study: differences in accuracy (pp) with unadjusted 95\% confidence intervals.}
+\label{tab:exploratory}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}L{0.30\linewidth}lll@{}}
+\toprule
+Comparison & Moons & Circles & Breast cancer \\
+\midrule
+QSVM, angle $-$ tuned ZZ & $+1.0$ [0.7, 1.3] & $-0.2$ [$-0.6$, 0.1] & $+0.3$ [$-2.7$, 3.3] \\
+QSVM, adaptive ZZ $-$ tuned ZZ & $-1.5$ [$-2.4$, $-0.7$] & $-0.2$ [$-0.4$, $-0.03$] & $-3.0$ [$-7.3$, 1.2] \\
+VQC $-$ VQC, unscaled features & $+18.1$ [16.4, 19.8] & $+8.1$ [7.3, 8.9] & $+30.9$ [27.4, 34.3] \\
+VQC $-$ MLP & $-2.2$ [$-3.0$, $-1.4$] & $-1.2$ [$-1.9$, $-0.5$] & $-2.0$ [$-5.4$, 1.4] \\
+VQC $-$ VQC, linear readout & $-0.9$ [$-1.9$, 0.1] & $-0.8$ [$-1.6$, $-0.05$] & $0.0$ [$-2.8$, 2.9] \\
+VQC, linear readout $-$ frozen circuit, linear readout & $+10.7$ [8.8, 12.6] & $+8.1$ [6.3, 9.9] & $+10.8$ [3.5, 18.1] \\
+MLP $-$ RBF-SVM & $+0.1$ [$-0.6$, 0.8] & $-0.4$ [$-1.0$, 0.2] & $+1.6$ [$-1.5$, 4.6] \\
+Logistic regression $-$ RBF-SVM & $-6.5$ [$-6.9$, $-6.1$] & $-15.6$ [$-16.9$, $-14.3$] & $+2.1$ [$-0.7$, 4.9] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
