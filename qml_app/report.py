@@ -221,14 +221,17 @@ def robustness_table(results: Results) -> pd.DataFrame:
         accuracy = conditions.loc[(dataset, arm, noise, shots), "accuracy"]
         exact = conditions.loc[(dataset, arm, 0.0, "exact"), "accuracy"]
         change = paired_comparison(accuracy, exact, results.overlap[dataset]).difference
+        interval = mean_interval(accuracy, results.overlap[dataset])
         rows.append(
             {
                 "dataset": dataset,
                 "arm": arm,
                 "noise": noise,
                 "shots": shots,
-                "accuracy_mean": accuracy.mean(),
-                "accuracy_std": accuracy.std(),
+                "accuracy_mean": interval.mean,
+                "accuracy_std": interval.std,
+                "accuracy_low": interval.low,
+                "accuracy_high": interval.high,
                 "change": change.mean,
                 "change_low": change.low,
                 "change_high": change.high,
@@ -253,7 +256,9 @@ def sweep_table(results: Results) -> pd.DataFrame:
     sweep["scale"] = sweep["scale"].fillna(0.0)
     groups = sweep.groupby(["dataset", "arm", "scale"], sort=False)
     table = groups[["accuracy", *_DIAGNOSTICS]].mean()
-    table.insert(1, "accuracy_std", groups["accuracy"].std())
+    intervals = [mean_interval(runs, results.overlap[key[0]]) for key, runs in groups["accuracy"]]
+    for index, name in enumerate(("std", "low", "high"), start=1):
+        table.insert(index, f"accuracy_{name}", [getattr(i, name) for i in intervals])
     return table.reset_index()
 
 

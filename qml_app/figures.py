@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -87,6 +87,12 @@ def _dataset_panels(study: Study, height: float, **options) -> tuple[plt.Figure,
     for ax, name in zip(axes, study.datasets, strict=True):
         ax.set_title(DATASETS[name])
     return figure, dict(zip(study.datasets, axes, strict=True))
+
+
+def _line(ax: Axes, x: Iterable[float], runs: pd.DataFrame, column: str, **style) -> None:
+    """Mean accuracies in percent with their 95% intervals."""
+    mean, low, high = (100 * runs[name] for name in (column, "accuracy_low", "accuracy_high"))
+    ax.errorbar(x, mean, yerr=[mean - low, high - mean], linewidth=2, elinewidth=1, **style)
 
 
 def _reference_line(ax: Axes, value: float, label: str) -> None:
@@ -191,16 +197,15 @@ def _primary_comparisons(study: Study, tables: Mapping[str, pd.DataFrame]) -> pl
 
 
 def _scale_sweep(study: Study, table: pd.DataFrame) -> plt.Figure:
-    """Accuracy against the feature scale; the last tick holds the unscaled features."""
+    """Accuracy and its 95% interval by feature scale; the last tick holds unscaled features."""
     scales = [scale for scale in study.kernels.scales if scale is not None]
     figure, panels = _dataset_panels(study, 3.4)
     for dataset, ax in panels.items():
         for arm, (label, color, marker) in _SWEEP_STYLE.items():
-            runs = table[(table["dataset"] == dataset) & (table["arm"] == arm)]
-            runs = runs.set_index("scale")["accuracy"] * 100
+            runs = table[(table["dataset"] == dataset) & (table["arm"] == arm)].set_index("scale")
             style = {"color": color, "marker": marker, "markersize": 6, "markeredgecolor": "white"}
-            ax.plot(range(len(scales)), runs[scales], linewidth=2, label=label, **style)
-            ax.plot(len(scales) + 0.6, runs[0.0], linestyle="", **style)
+            _line(ax, range(len(scales)), runs.loc[scales], "accuracy", label=label, **style)
+            _line(ax, [len(scales) + 0.6], runs.loc[[0.0]], "accuracy", **style)
         ax.axvline(len(scales) - 0.2, color=_GRID, linewidth=0.8)
         ax.set_xticks(
             [*range(len(scales)), len(scales) + 0.6], [f"{s:g}" for s in scales] + ["un-\nscaled"]
@@ -228,9 +233,9 @@ def _robustness(study: Study, table: pd.DataFrame) -> plt.Figure:
         for ax, arm in zip(row, design.arms, strict=True):
             runs = table[(table["dataset"] == dataset) & (table["arm"] == arm)]
             for shots, color in _SHOTS.items():
-                accuracy = 100 * runs[runs["shots"] == shots]["accuracy_mean"]
+                accuracy = runs[runs["shots"] == shots]
                 style = {"marker": "o", "markersize": 5, "markeredgecolor": "white"}
-                ax.plot(range(len(accuracy)), accuracy, color=color, linewidth=2, **style)
+                _line(ax, range(len(accuracy)), accuracy, "accuracy_mean", color=color, **style)
             ax.grid(axis="y")
             ax.set_xticks(range(len(design.noise)), [f"{100 * p:g}" for p in design.noise])
             if ax in axes[0]:
