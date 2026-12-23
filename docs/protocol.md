@@ -2,7 +2,8 @@
 
 This protocol was committed before the tuning and the main runs. The machine-readable design is
 [config/study.yaml](../config/study.yaml). [Section 10](#10-changes-after-the-first-version) lists all later
-changes and discloses one earlier use of an evaluation seed.
+changes and discloses one earlier use of an evaluation seed. [Section 11](#11-confirmation-run) is the plan
+of a second run on new seeds.
 
 ## 1. Questions
 
@@ -185,3 +186,61 @@ models on seed 2001. Only pass or fail was shown. The tests now use other seeds.
    [environment.json](../results/study/environment.json) were updated to the new hashes. The protocol was
    pushed together with the results. The order of the commits shows that it came first, but the push time
    on GitHub does not prove it.
+
+## 11. Confirmation run
+
+*Written after the first study and before any confirmation run.* The design is
+[config/confirmation.yaml](../config/confirmation.yaml).
+
+### Why
+
+Three weaknesses of the first study cannot be repaired with its own data:
+
+1. Its protocol reached GitHub together with the results (section 10).
+2. Many selected hyperparameters lie at the edge of their grid
+   ([findings](../paper/findings.md#limitations)).
+3. Probes on tuning seeds after the study showed that the frozen circuit keeps improving on moons when it
+   may train for more than 100 epochs, while the VQC does not. The benefit of training the circuit (RQ3) may
+   therefore come from the limit on training.
+
+### What changes
+
+| | First study | Confirmation run |
+|---|---|---|
+| Evaluation seeds | 2001–2030 | 3001–3030, never used before |
+| Arms | 13 | the six of the primary comparisons |
+| Candidates per arm | 30 | 54 |
+| Epochs of the networks | at most 100 | at most 1000 |
+| Patience | 10, 30 | 30, 100, 300 |
+| Learning rates | 0.003, 0.01, 0.03 | 0.01, 0.03, 0.1 |
+| Scales of `vqc` and `vqc-frozen` | 0.1–2 | 0.05–2 |
+| Scales of `vqc-classical` | 0.1–2 | 0.2–10 |
+| Scales of `zz-tuned` | 0.02–1 | 0.01–0.5 |
+| Scales of `rbf` | 0.2–10 | 0.1–5 |
+| C | 1–10⁴ | 10⁻²–10⁶ |
+| C of `zz-fixed` | 10⁻³–10⁴ | 10⁻³–10⁶ |
+
+Everything else is as in sections 3 to 6: data, tuning seeds 9001–9003, selection, outcome, the 18 tests with
+Holm's correction and the margin of ±2 percentage points. No other comparison is tested. The exploratory
+stages are not repeated, so the answers to RQ4 and RQ5 stay tied to the hyperparameters of the first study.
+
+The ranges were set with probes on the tuning seeds 9001 and 9002 only. There, a learning rate of 0.3 was never
+the best value, more than 1000 epochs hardly improved the frozen circuit, and C = 10⁷ was no better than 10⁶.
+
+### Rules
+
+- A significant difference of the first study is *confirmed* if it is significant again with the same sign
+  after Holm's correction. An equivalence is confirmed if the two one-sided tests support it again. The
+  function `confirmation_table` in `qml_app/report.py` applies these rules and is part of this plan.
+- Where the studies disagree, the confirmation run decides, because its grids are wider, its networks train
+  longer and its plan was public first. Both results are reported.
+- The seeds of moons and circles give new data. breast_cancer gives new splits of the same 398 rows, which
+  tests the dependence on grids and splits but is not independent evidence.
+- Everything is reported, also if it contradicts the first study.
+
+### Order of events
+
+This plan and the analysis code are pushed before tuning starts. The push time is in GitHub's
+[activity log](https://github.com/rasidi3112/Quantum-Machine-Learning/activity?ref=research/v3-real-dates), and
+every raw line of the run records when its task finished. This shows that the plan was public before the
+results. It cannot show that nobody tried these seeds in private before.

@@ -67,7 +67,7 @@ The adaptive kernel always learns its bandwidths by exact simulation. Networks a
 | `benchmark.seeds` | 1001–1006 | Seeds, one run each |
 | `benchmark.models` | the five models of release 2.0.0 | Models to compare |
 
-## The study design, `config/study.yaml`
+## The study designs, `config/study.yaml` and `config/confirmation.yaml`
 
 | Key | Meaning |
 |---|---|
@@ -79,4 +79,5 @@ The adaptive kernel always learns its bandwidths by exact simulation. Networks a
 | `equivalence_margin` | Margin of the equivalence test, as a fraction |
 | `robustness`, `kernels` | Arms, shots, noise levels and feature scales of the exploratory stages |
 
-Overrides use dotted keys such as `data.feature_scale`.
+Overrides use dotted keys such as `data.feature_scale`. `exploratory`, `robustness` and `kernels` are
+optional; the confirmation run has none of them.

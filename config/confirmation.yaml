@@ -1,0 +1,63 @@
+# Design of the confirmation run (docs/protocol.md, section 11): the tests of study.yaml on new
+# seeds, with wider grids and longer training.
+
+seeds: [3001, 3030]
+datasets:
+  moons: {data.extra_test_samples: 2000}
+  circles: {data.extra_test_samples: 2000}
+  breast_cancer: {}
+
+tuning:
+  seeds: [9001, 9002, 9003]
+  folds: 5
+  candidates: 54
+
+arms:
+  vqc:
+    label: Hybrid VQC
+    model: vqc
+    fixed: &long {training.epochs: 1000}
+    grid: &network
+      data.feature_scale: [0.05, 0.1, 0.2, 0.5, 1.0, 2.0]
+      training.learning_rate: &rates [0.01, 0.03, 0.1]
+      training.patience: &patience [30, 100, 300]
+  zz-tuned:
+    label: QSVM, tuned ZZ
+    model: kernel
+    grid:
+      data.feature_scale: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5]
+      model.regularization: &C [0.01, 0.1, 1, 10, 100, 1000, 10000, 100000, 1000000]
+  zz-fixed:
+    label: QSVM, fixed ZZ
+    model: kernel
+    grid:
+      model.regularization: {logspace: [-3, 6, 54]}
+  rbf:
+    label: RBF-SVM
+    model: svm
+    fixed: {model.svm_gamma: 1.0}
+    grid:
+      data.feature_scale: [0.1, 0.2, 0.5, 1.0, 2.0, 5.0]
+      model.regularization: *C
+  vqc-frozen:
+    label: VQC, frozen circuit
+    model: vqc-frozen
+    fixed: *long
+    grid: *network
+  vqc-classical:
+    label: VQC, classical layer
+    model: vqc-classical
+    fixed: *long
+    grid:
+      data.feature_scale: [0.2, 0.5, 1.0, 2.0, 5.0, 10.0]
+      training.learning_rate: *rates
+      training.patience: *patience
+
+primary:                                # as in study.yaml
+  - [zz-tuned, zz-fixed]
+  - [zz-tuned, rbf]
+  - [vqc, rbf]
+  - [vqc, zz-tuned]
+  - [vqc, vqc-frozen]
+  - [vqc, vqc-classical]
+equivalence_margin: 0.02
