@@ -10,7 +10,8 @@ import torch
 from qml_app.config import KernelType
 from qml_app.qnn_layers import angle_feature_map, build_state_circuit, zz_feature_map
 
-# Starting points for the adaptive kernel; the best one is chosen on training data.
+# Starting points for the adaptive kernel, relative to the inverse RMS of the features.
+# The best one is chosen on training data.
 _BANDWIDTH_GRID = (0.03, 0.1, 0.3, 1.0)
 
 
@@ -64,7 +65,8 @@ class FidelityKernel:
     Each statevector is simulated once, so an N x M matrix needs N + M circuit
     evaluations instead of N * M. With finite ``shots`` every entry is drawn from
     the binomial distribution of the all-zeros outcome of the compute-uncompute
-    circuit, which is exactly what a noiseless device would return.
+    circuit, which is exactly what a noiseless device would return. Training matrices
+    and prediction matrices draw from separate random streams.
     """
 
     def __init__(
@@ -80,7 +82,7 @@ class FidelityKernel:
         self._state = build_state_circuit(feature_map, n_qubits, layers)
         self.bandwidth = np.broadcast_to(np.asarray(bandwidth, dtype=np.float64), (n_qubits,))
         self.shots = shots
-        self._rng = np.random.default_rng(seed)
+        self._training_rng, self._prediction_rng = np.random.default_rng(seed).spawn(2)
 
     def _fidelity(self, a: torch.Tensor, b: torch.Tensor | None = None) -> torch.Tensor:
         states_a = self._state(a)
@@ -95,11 +97,10 @@ class FidelityKernel:
             kernel = self._fidelity(tensor_a, tensor_b).numpy().clip(0.0, 1.0)
         if self.shots is None:
             return kernel
-        sampled = self._rng.binomial(self.shots, kernel) / self.shots
-        if b is None:
-            upper = np.triu(sampled, k=1)
-            sampled = upper + upper.T + np.eye(len(sampled))
-        return sampled
+        if b is not None:
+            return self._prediction_rng.binomial(self.shots, kernel) / self.shots
+        upper = np.triu(self._training_rng.binomial(self.shots, kernel) / self.shots, k=1)
+        return upper + upper.T + np.eye(len(upper))
 
     def fit_bandwidth(
         self, x: np.ndarray, y: np.ndarray, steps: int, learning_rate: float
@@ -116,8 +117,10 @@ class FidelityKernel:
             return centered_alignment(self._fidelity(inputs * log_bandwidth.exp()), labels)
 
         n_qubits = len(self.bandwidth)
+        rms = np.sqrt((x**2).mean())
         starts = [
-            torch.full((n_qubits,), float(np.log(b)), dtype=inputs.dtype) for b in _BANDWIDTH_GRID
+            torch.full((n_qubits,), float(np.log(b / rms)), dtype=inputs.dtype)
+            for b in _BANDWIDTH_GRID
         ]
         with torch.no_grad():
             start = max(starts, key=lambda s: alignment(s).item())

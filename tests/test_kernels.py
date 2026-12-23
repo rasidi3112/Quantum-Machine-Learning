@@ -59,6 +59,26 @@ def test_finite_shots_converge_to_exact_kernel():
     np.testing.assert_allclose(sampled, exact, atol=0.01)
 
 
+def test_training_and_prediction_kernels_have_independent_shot_noise():
+    x = RNG.normal(scale=0.3, size=(60, 4))
+    exact = FidelityKernel("zz", 4, 2).matrix(x)
+    kernel = FidelityKernel("zz", 4, 2, shots=16, seed=5)
+    reloaded = FidelityKernel("zz", 4, 2, shots=16, seed=5)
+    upper = np.triu_indices(60, k=1)
+    training_noise = (kernel.matrix(x) - exact)[upper]
+    prediction_noise = (reloaded.matrix(x, x) - exact)[upper]
+    assert abs(np.corrcoef(training_noise, prediction_noise)[0, 1]) < 0.1
+
+
+def test_adaptive_bandwidth_does_not_depend_on_feature_units():
+    splits = prepare_data(DataConfig(n_samples=80), seed=3)
+    x, y = splits.train.features, splits.train.labels
+    small, large = FidelityKernel("adaptive", 4, 2), FidelityKernel("adaptive", 4, 2)
+    history = small.fit_bandwidth(x, y, steps=5, learning_rate=0.05)
+    np.testing.assert_allclose(large.fit_bandwidth(100 * x, y, 5, 0.05), history, atol=1e-6)
+    np.testing.assert_allclose(100 * large.bandwidth, small.bandwidth, rtol=1e-6)
+
+
 def test_constant_kernel_from_v1_is_rejected():
     with pytest.raises(DegenerateKernelError):
         diagnose_kernel(np.full((6, 6), 1 / 16), np.array([0, 1] * 3))
