@@ -21,6 +21,7 @@ from qml_app.experiment import (
     train_run,
     validate_model_name,
 )
+from qml_app.report import build_report
 from qml_app.study import load_study, run_stage
 from qml_app.utils.config_utils import load_config
 
@@ -122,6 +123,23 @@ def study(
 ) -> None:
     """Run one stage of the v3 study (docs/protocol.md). Interrupted stages resume."""
     run_stage(stage.value, load_study(design), output, workers)
+
+
+@app.command()
+def report(
+    design: Annotated[
+        Path, typer.Option("--design", exists=True, dir_okay=False, help="Study design.")
+    ] = Path("config/study.yaml"),
+    output: Annotated[Path, typer.Option("--output", "-o", help="Result directory.")] = Path(
+        "results/study"
+    ),
+    paper: Annotated[Path, typer.Option("--paper", help="Directory for tables and figures.")] = (
+        Path("paper")
+    ),
+) -> None:
+    """Rebuild all tables, figures and document numbers from the raw results."""
+    build_report(load_study(design), output, paper, root=Path())
+    console.print(f"Tables and figures written to {paper}")
 
 
 if __name__ == "__main__":
