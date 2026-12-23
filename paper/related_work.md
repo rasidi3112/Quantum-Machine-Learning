@@ -24,8 +24,9 @@ Every entry was checked against OpenAlex or arXiv; the BibTeX records are in
 |---|---|---|---|
 | Bowles et al. 2024 [`bowles2024`] | 12 quantum models on 160 datasets: out-of-the-box classical models do better overall, and removing entanglement often does not hurt. Hybrid models perform like their classical hosts. | Much smaller scope. We add paired seeds, equivalence tests and a frozen-circuit ablation. | parts |
 | Schnabel & Roth 2025 [`schnabel2025`] | More than 20,000 kernel models on 64 datasets; hyperparameters dominate the scores. | Kernels only there; VQC ablations here. | abstract |
-| Kakavand et al. 2026 [`kakavand2026`] | 970 experiments on nine tabular datasets with hardware runs. No significant quantum advantage, linear and RBF kernels lead. Kernels are either near-identity or near rank one; proposes the effective rank as a check *before* running the SVM. | Their quantum kernels are not bandwidth-tuned except through alignment training. | full |
-| Bhalgami 2026 [`bhalgami2026`] | Equal tuning budgets, Nadeau–Bengio and Holm corrections. Bandwidth tuning is worth 0.120 accuracy on synthetic and 0.339 on real data, tuned kernels are indistinguishable from a tuned RBF kernel, shot noise costs more than gate noise, and alignment correlates with accuracy (r = 0.63). | **The closest work.** Covers our RQ1, the kernel half of RQ2, and much of RQ4 and RQ5. It has no variational classifier and no error analysis of a published result. | full |
+| Kakavand et al. 2026 [`kakavand2026`] | 970 experiments on nine tabular datasets with hardware runs. None of 29 comparisons is significant with five folds. With 16 seeds, a classical kernel is significantly better on six of seven datasets and a quantum kernel on one (haberman, +1.9 pp balanced accuracy, p = 0.004). Kernels are either near-identity or near rank one; proposes the effective rank as a check *before* running the SVM. | Their quantum kernels are not bandwidth-tuned except through alignment training. Their 16 seeds only change the folds of the same samples; our seeds on moons and circles draw new data. | full |
+| Bhalgami 2026 [`bhalgami2026`] | Equal tuning budgets, Nadeau–Bengio and Holm corrections. Bandwidth tuning is worth 0.120 accuracy on synthetic and 0.339 on real data, tuned kernels are indistinguishable from a tuned RBF kernel, shot noise costs more than gate noise, and alignment correlates with accuracy (r = 0.63). Gate noise alone costs nothing measurable, because it contracts the kernel smoothly and C absorbs the rescaling. | **One of the two closest works.** Covers our RQ1, the kernel half of RQ2, and much of RQ4 and RQ5. Our RQ4 agrees with it once the diagonal of the noisy kernel is measured. It has no variational classifier and no error analysis of a published result. | full |
+| Siraj B et al. 2026 [`siraj2026`] | QSVM (ZZ map, 4 qubits, tuned bandwidth) and VQC against five tuned classical models on six clinical datasets, with 25 paired splits, corrected t-tests and Holm-adjusted equivalence tests. No quantum model is significantly better. The pooled QSVM is equivalent to an RBF-SVM within ±0.02 AUROC, and a product-state kernel does as well. Gate noise of p = 0.01 changes AUROC by at most 0.007, 1024 shots on top of it cost 0.054. Repeating three configuration faults of an earlier version of their own pipeline (bandwidth fixed at 1, unscaled principal components, a block that does not entangle) gives results near chance. | **One of the two closest works.** Covers our RQ2 with a VQC and equivalence tests, much of RQ1 and RQ4, and shows that faults can reverse a conclusion. Their faults are not a readout error and do not come from a published result. They remove entanglement from the VQC but do not freeze its circuit or replace it by a classical layer. Their analysis was not preregistered. | full, without its supplement |
 | Saad et al. 2026 [`saad2026`] | 336 kernel configurations on breast cancer data. Concentration relative to 2⁻ⁿ predicts validation AUC, with opposite sign on different data; alignment has the same sign on both informative datasets. | Uses the *mean* kernel entry relative to 2⁻ⁿ. For the v1 bug that ratio is exactly 1, as for random states, so the statistic alone does not reveal the bug. | full |
 | Melegari et al. 2026 [`melegari2026`] | Trained amplitude-encoding kernels exceed the selected classical model on four of five small datasets, with five splits each and no significance test. Features are standardized on training and test data together. | Contrast to our setting: other encoding and data, no paired test. We cannot confirm or refute it. | full |
 
@@ -50,22 +51,29 @@ Every entry was checked against OpenAlex or arXiv; the BibTeX records are in
 3. That classical models match or beat small quantum models on such data.
 4. That near-identity or constant kernels can be recognized before training from their spectrum, or that
    alignment is related to accuracy.
-5. That shot noise can hurt a kernel SVM more than gate noise.
+5. That shot noise can hurt a kernel SVM more than gate noise, or that gate noise alone costs it little because C
+   absorbs most of it.
 6. The trained / frozen / classical-layer ablation, or the finding that training a small circuit may add
    nothing.
-7. Any quantum advantage, or its absence in general. Four simulated qubits decide neither.
+7. Equivalence tests between tuned quantum and classical models, a joint comparison of a tuned QSVM and a VQC, or the
+   observation that configuration faults such as unscaled features can produce results near chance.
+8. Any quantum advantage, or its absence in general. Four simulated qubits decide neither.
 
 ## What is specific to this work
 
 These points are narrow, and the search behind them cannot prove that nobody made them before.
 
-- **An error analysis of a published result.** The 50% accuracy of the earlier paper was a readout bug.
+- **An error analysis of a published result.** The 50% accuracy in version 3 of the paper was a readout bug.
   The corrected experiment separates three causes that look alike in an accuracy table: the bug, the
-  unscaled features and the feature map.
+  unscaled features and the feature map. Siraj B et al. also repeated faults of their own, but in an earlier
+  version of their pipeline, cumulatively, and without a constant kernel.
 - **A coincidence that hides such a bug.** Averaging all outcomes gives 2⁻ⁿ for every pair. That is also
   the mean fidelity of random states, so a check of the mean kernel value takes the bug for
-  concentration, as the earlier paper did. The diagonal and the spread separate them.
-- **One protocol for kernels, a VQC and its ablations**, with the feature scale tunable for every model.
+  concentration, as version 3 did. The diagonal and the spread separate them.
+- **One protocol for kernels, a VQC and its frozen and classical ablations**, with the feature scale tunable for every
+  model, and a second study on new seeds whose plan was public before it ran.
 - **An ablation that depends on the training budget.** The benefit of training the circuit on moons fell by about half
   once the frozen circuit was trained for longer. We did not check whether others have reported this.
-- **Negative and undecided results are reported** with equivalence tests instead of as "no difference".
+- **An artifact of a known diagonal.** Setting the diagonal of a noisy kernel to its known value 1 creates most of the
+  apparent loss under gate noise ([findings](findings.md#gate-noise-and-the-diagonal-of-the-kernel)). We did not check
+  whether others have reported this. Hubregtsen et al. use the known diagonal differently, to undo the noise.

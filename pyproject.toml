@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qml-app"
-version = "3.0.0"
+version = "3.1.0"
 description = "Benchmark of a hybrid VQC, quantum kernel SVMs and classical models"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -34,7 +34,7 @@ qml-app = "qml_app.main:app"
 
 [project.urls]
 Repository = "https://github.com/rasidi3112/Quantum-Machine-Learning"
-Paper = "https://doi.org/10.5281/zenodo.17644225"
+Paper = "https://doi.org/10.5281/zenodo.25580196"
 
 [tool.setuptools.packages.find]
 include = ["qml_app*"]
@@ -46,6 +46,7 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+extend-exclude = ["supplement"]  # kept as published
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]

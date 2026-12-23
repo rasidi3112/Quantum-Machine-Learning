@@ -1,6 +1,6 @@
 # Quantum Machine Learning: Hybrid VQC vs. Quantum Kernel SVM
 
-[![Paper](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.17644225-blue)](https://doi.org/10.5281/zenodo.17644225)
+[![Paper](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25580196-blue)](https://doi.org/10.5281/zenodo.25580196)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.9%2B-orange?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![PennyLane](https://img.shields.io/badge/PennyLane-0.45%2B-lightblue)](https://pennylane.ai/)
@@ -20,15 +20,15 @@ classical models with the same tuning budget:
 - **Hybrid Variational Quantum Classifier (VQC):** a trainable quantum circuit and a small neural network.
 - **Quantum Kernel Support Vector Machine (QSVM):** an SVM on a kernel computed from quantum states.
 
-It is the companion code of *Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus Stability
-of Hybrid Variational Classifiers on NISQ Simulators* ([Zenodo](https://doi.org/10.5281/zenodo.17644225)).
+It is the companion code of *Reproducible Benchmarks Reveal Feature-Scale Sensitivity of Quantum Kernel Methods and
+Hybrid Variational Classifiers on NISQ Simulators* ([version 4](https://doi.org/10.5281/zenodo.25580196), code release 3.0.0).
 
 > [!IMPORTANT]
-> **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a bug in
-> release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ kernel still fails on this
-> pipeline, because its features are far too large for the circuit. On moons and circles, a tuned feature
-> scale makes it match the VQC and vary less between seeds, so the paper's conclusion that
-> quantum kernels are the unstable model does not hold. See [docs/paper_alignment.md](docs/paper_alignment.md).
+> **Version 4 corrects and replaces [version 3](https://doi.org/10.5281/zenodo.17644225).** The 50% QSVM accuracy
+> in version 3 was caused by a bug in release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ
+> kernel still fails on this pipeline, because its features are far too large for the circuit. On moons and circles,
+> a tuned feature scale makes it match the VQC and vary no more between seeds. The conclusion that quantum kernels
+> are unstable is withdrawn. See [docs/paper_alignment.md](docs/paper_alignment.md).
 
 ---
 
@@ -61,10 +61,11 @@ further seeds with wider grids and longer training. Its plan was on GitHub befor
 - **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** Both are within 2 pp of it
   on moons and circles. The VQC is slightly worse on circles (<!--n:confirmation/diff/circles/vqc/rbf-->-1.3 pp<!--/n-->). breast_cancer can only reveal large
   differences, because its splits share samples.
-- **Training the circuit helps a little** (<!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons over a frozen random circuit; the first study
-  overestimated it). A classical layer of the same size does as well.
-- **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
-  <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles.
+- **Training the circuit helps a little on moons** (<!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> over a frozen random circuit). On circles a benefit is
+  not robust: it loses its significance on a second platform. A classical layer of the same size does as well.
+- **Finite shots can be costly, moderate gate noise alone is not** (exploratory). 1024 shots per kernel entry change the tuned ZZ kernel by
+  <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles, gate noise of up to 1% alone by at most about <!--n:supplement/noise/largest/zz-tuned/measured-->0.5 pp<!--/n-->.
+- **On a second platform (Linux)**, <!--n:supplement/platforms/svm_and_logreg/identical-->806<!--/n--> of <!--n:supplement/platforms/svm_and_logreg/runs-->810<!--/n--> runs without a network, <!--n:supplement/platforms/networks/identical-->759<!--/n--> of <!--n:supplement/platforms/networks/runs-->900<!--/n--> network runs and <!--n:supplement/platforms/tests/same-->33<!--/n--> of <!--n:supplement/platforms/tests-->36<!--/n--> conclusions are the same.
 
 Noise, diagnostics, negative results and limitations are in [paper/findings.md](paper/findings.md).
 
@@ -109,7 +110,7 @@ bandwidth per qubit.
   <img src="assets/images/vqc_vs_qsvm_comparison.png" alt="VQC vs QSVM" width="600">
 </p>
 
-The second drawing shows the SiLU readout of release 1.0.0; the default is ReLU, as in the paper.
+The second drawing shows the SiLU readout of release 1.0.0; the default is ReLU.
 
 ---
 
@@ -140,7 +141,7 @@ and `logreg`. All options are described in [docs/configuration.md](docs/configur
 python -m qml_app.main report
 ```
 
-This uses the raw results in `results/` and also fills in the results on this page.
+This uses the results in `results/` and `supplement/` and also fills in the numbers on this page.
 
 ### 4. Repeat the study
 
@@ -151,7 +152,7 @@ python -m qml_app.main benchmark --output results/paper_protocol
 ```
 
 Interrupted stages resume. The two studies took <!--n:environment/hours-->1.2<!--/n--> and <!--n:confirmation/environment/hours-->1.3<!--/n--> hours with six processes on an Apple M1.
-`benchmark` repeats the paper on its six seeds. `scripts/` holds the v1 bug, an independent check and an export.
+`benchmark` repeats version 3 on its six seeds. `scripts/` holds the v1 bug, an independent check and an export.
 
 ---
 
@@ -159,12 +160,13 @@ Interrupted stages resume. The two studies took <!--n:environment/hours-->1.2<!-
 
 ```plaintext
 Quantum-Machine-Learning/
-├─ config/        # default.yaml (paper), v1_repository.yaml, study.yaml, confirmation.yaml
-├─ docs/          # protocol, configuration, correction of the paper
-├─ paper/         # findings, methods, related work, tables, figures
+├─ config/        # default.yaml (version 3), v1_repository.yaml, study.yaml, confirmation.yaml
+├─ docs/          # protocol, configuration, correction of version 3
+├─ paper/         # version 4 (PDF, LaTeX), findings, methods, related work, tables, figures
 ├─ qml_app/       # package: data, circuits, kernels, models, study, report
 ├─ results/       # raw results of both studies and of the replication
 ├─ scripts/
+├─ supplement/    # published supplement of version 4: later analyses and a second platform
 └─ tests/
 ```
 
@@ -172,8 +174,7 @@ Quantum-Machine-Learning/
 
 ```bash
 pip install -e ".[dev]"
-ruff check . && ruff format --check .
-pytest
+ruff check . && ruff format --check . && pytest
 ```
 
 ---
@@ -181,20 +182,19 @@ pytest
 ## Citation
 
 ```bibtex
-@article{rasidi2025reproducible,
+@article{rasidi2026reproducible,
   author  = {Rasidi, Ahmad},
-  title   = {Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus
-             Stability of Hybrid Variational Classifiers on NISQ Simulators},
+  title   = {Reproducible Benchmarks Reveal Feature-Scale Sensitivity of Quantum Kernel Methods
+             and Hybrid Variational Classifiers on NISQ Simulators},
   journal = {Zenodo},
-  year    = {2025},
-  doi     = {10.5281/zenodo.17644225}
+  year    = {2026}, note = {Version 4},
+  doi     = {10.5281/zenodo.25580196}
 }
 ```
 
 ## Contact & License
 
-- **Author:** Ahmad Rasidi
+- **Author:** Ahmad Rasidi ([rasidi3112](https://github.com/rasidi3112))
 - **Email:** rasidi.basit@gmail.com
-- **GitHub:** [rasidi3112](https://github.com/rasidi3112)
 
-Released under the [MIT License](LICENSE).
+The code is under the [MIT License](LICENSE). The paper and its supplement were published under CC BY 4.0.

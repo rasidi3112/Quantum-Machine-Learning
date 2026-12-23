@@ -1,7 +1,7 @@
 """Typed, validated experiment configuration.
 
-The defaults reproduce Section 3 of the accompanying paper
-(https://doi.org/10.5281/zenodo.17644225). Values the paper does not state are
+The defaults reproduce Section 3 of version 3 of the paper
+(https://doi.org/10.5281/zenodo.17644225). Values it does not state are
 listed in ``docs/paper_alignment.md``.
 """
 

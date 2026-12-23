@@ -139,12 +139,16 @@ def report(
     confirmation: Annotated[
         Path, typer.Option("--confirmation", help="Confirmation run; skipped if missing.")
     ] = Path("results/confirmation"),
+    supplement: Annotated[
+        Path, typer.Option("--supplement", help="Results of the supplement; skipped if missing.")
+    ] = Path("supplement/results"),
 ) -> None:
     """Rebuild all tables, figures and document numbers from the raw results."""
     second = None
     if confirmation.exists():
         second = Results(load_study(design.with_name("confirmation.yaml")), confirmation)
-    build_report(load_study(design), output, paper, root=Path(), confirmation=second)
+    added = supplement if supplement.exists() else None
+    build_report(load_study(design), output, paper, Path(), second, added)
     console.print(f"Tables and figures written to {paper}")
 
 

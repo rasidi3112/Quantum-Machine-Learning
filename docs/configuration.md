@@ -16,7 +16,7 @@ Experiments are configured in YAML. Omitted keys take their defaults, which equa
 | `feature_expansion` | `polynomial` | `polynomial` or `none` |
 | `expansion_degree` | 3 | Degree of the polynomial expansion |
 | `n_qubits` | 4 | Qubits, and features after PCA or zero padding |
-| `feature_scale` | `null` | `null`: PCA outputs as they are (paper). Number: one factor scales all features so that their training RMS equals it |
+| `feature_scale` | `null` | `null`: PCA outputs as they are (version 3 of the paper). Number: one factor scales all features so that their training RMS equals it |
 | `extra_test_samples` | 0 | Further independent test samples; synthetic datasets only |
 | `pool` | `all` | `breast_cancer` only: `all` rows, or the disjoint `tuning` (171) or `evaluation` (398) rows |
 
@@ -30,7 +30,7 @@ bandwidth of the quantum kernels and, with `svm_gamma: 1`, of the RBF kernel.
 | `shots` | `null` | Quantum kernels: `null` for exact simulation, or measurements per entry |
 | `feature_layers` | 2 | Repetitions of the data encoding |
 | `variational_layers` | 3 | Trainable layers of the VQC |
-| `vqc_encoding` | `rotation` | `rotation` (paper) or `ising` (release 1.0.0) |
+| `vqc_encoding` | `rotation` | `rotation` (version 3 of the paper) or `ising` (release 1.0.0) |
 | `hidden_dim` | 64 | Hidden units of the readout; 0 for a linear readout |
 | `activation` | `relu` | `relu` or `silu` |
 | `dropout` | 0.15 | Dropout in the readout |

@@ -208,14 +208,15 @@ def test_latex_tables_are_plain_ascii(results, confirmation, tmp_path):
 
 
 def test_committed_documents_match_the_raw_results(tmp_path):
-    """Every marked number and table in the documents must follow from the files in results/."""
+    """Every marked number and table must follow from results/ and supplement/results/."""
     for name in DOCUMENTS:
         (tmp_path / name).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
     shutil.copytree(ROOT / "results", tmp_path / "results")
     confirmation = Results(load_study(CONFIRMATION), tmp_path / "results/confirmation")
     study, output = load_study(DESIGN), tmp_path / "results/study"
-    build_report(study, output, tmp_path / "paper", tmp_path, confirmation)
+    supplement = ROOT / "supplement/results"
+    build_report(study, output, tmp_path / "paper", tmp_path, confirmation, supplement)
     for name in DOCUMENTS:
         assert (tmp_path / name).read_text() == (ROOT / name).read_text(), name
 
