@@ -59,6 +59,7 @@ def write_random_results(study: Study, output: Path) -> None:
     write("robustness", {"dataset": datasets, "arm": robustness.arms, "seed": seeds}, noisy)
 
     design = study.kernels
+    kinds = {"v1-bug": "constant", "zz-fixed": "near-identity"}
 
     def kernels(key: dict) -> list[dict]:
         sweep = [
@@ -69,7 +70,7 @@ def write_random_results(study: Study, output: Path) -> None:
         ]
         known = [
             {"analysis": "known", "arm": arm, "shots": shots, "haar_effective_rank": 0.6}
-            | {"verdict": "healthy"}
+            | {"verdict": kinds.get(arm, "healthy")}
             | diagnostics()
             for arm, shots in product(["v1-bug", *design.diagnosed_arms], design.shots)
         ]
@@ -120,7 +121,7 @@ def test_report_writes_everything_and_fills_documents(results, tmp_path):
         "Accuracy <!--n:main/moons/vqc/accuracy-->0%<!--/n-->\n<!--t:accuracy-->old<!--/t-->\n"
     )
     build_report(results.study, results.path, tmp_path / "paper", root=tmp_path)
-    assert len(list((tmp_path / "paper" / "tables").glob("*.csv"))) == 12
+    assert len(list((tmp_path / "paper" / "tables").glob("*.csv"))) == 13
     names = {p.stem for p in (tmp_path / "paper" / "figures").glob("*.pdf")}
     assert names == {p.stem for p in (tmp_path / "paper" / "figures").glob("*.png")}
     assert len(names) == 6

@@ -230,7 +230,7 @@ def select_candidates(study: Study, rows: pd.DataFrame) -> Tuned:
     tuned: Tuned = {}
     for dataset, arm in product(study.datasets, study.arms):
         best = int(means[dataset, arm].idxmax())
-        tuned.setdefault(dataset, {})[arm] = study.arms[arm].candidates[best]
+        tuned.setdefault(dataset, {})[arm] = dict(study.arms[arm].candidates[best])
     return tuned
 
 

@@ -23,6 +23,7 @@ from scipy import stats
 from qml_app import figures
 from qml_app.data import bayes_accuracy, prepare_data
 from qml_app.evaluation import write_json
+from qml_app.kernels import KernelDiagnostics
 from qml_app.stats import holm, mean_interval, paired_comparison
 from qml_app.study import Study, load_rows
 from qml_app.utils.config_utils import override
@@ -35,6 +36,8 @@ DOCUMENTS = (
     "paper/methods.md",
     "paper/related_work.md",
 )
+# Kernels whose failure is known by construction; all other diagnosed kernels were tuned.
+_KNOWN_KINDS = {"v1-bug": "constant", "zz-fixed": "near-identity"}
 _DIAGNOSTICS = (
     "diagonal_error",
     "off_diagonal_mean",
@@ -81,6 +84,7 @@ def main_table(results: Results) -> pd.DataFrame:
                 f"{metric}_low": interval.low,
                 f"{metric}_high": interval.high,
             }
+        row |= {"accuracy_min": runs["accuracy"].min(), "accuracy_max": runs["accuracy"].max()}
         rows.append(row)
     return pd.DataFrame(rows)
 
@@ -260,6 +264,27 @@ def correlation_table(results: Results) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def verdict_table(results: Results) -> pd.DataFrame:
+    """Accuracy of the sweep kernels by the verdict of the diagnostic rule (post hoc).
+
+    The loss is the distance to the best scale of the same feature map and seed.
+    """
+    raw = results.rows("kernels")
+    haar = raw[raw["analysis"] == "known"].groupby(["dataset", "seed"])["haar_effective_rank"]
+    sweep = raw[(raw["analysis"] == "sweep") & raw["effective_rank"].notna()].copy()
+    references = haar.first().loc[list(zip(sweep["dataset"], sweep["seed"], strict=True))]
+    sweep["verdict"] = [
+        KernelDiagnostics(*values).verdict(reference)
+        for *values, reference in zip(*(sweep[n] for n in _DIAGNOSTICS), references, strict=True)
+    ]
+    best = sweep.groupby(["dataset", "arm", "seed"])["accuracy"].transform("max")
+    sweep["loss"] = best - sweep["accuracy"]
+    groups = sweep.groupby(["dataset", "verdict"], sort=False)
+    table = groups["accuracy"].agg(["size", "mean", "min", "max"]).add_prefix("accuracy_")
+    table["loss_mean"], table["loss_max"] = groups["loss"].mean(), groups["loss"].max()
+    return table.rename(columns={"accuracy_size": "kernels"}).reset_index()
+
+
 def reproducibility_table(results: Results) -> pd.DataFrame:
     """Largest metric difference between the main runs and their repetition."""
     keys = ["dataset", "arm", "seed"]
@@ -333,6 +358,7 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
         numbers[f"{key}/accuracy"] = f"{100 * r.accuracy_mean:.1f}%"
         numbers[f"{key}/std"] = f"{100 * r.accuracy_std:.1f}%"
         numbers[f"{key}/ci"] = f"{100 * r.accuracy_low:.1f}–{100 * r.accuracy_high:.1f}%"
+        numbers[f"{key}/minimum"] = f"{100 * r.accuracy_min:.1f}%"
         numbers[f"{key}/auc"] = f"{r.roc_auc_mean:.3f}"
         numbers[f"{key}/test60"] = f"{100 * r.test_accuracy_mean:.1f}%"
     for name in ("primary_comparisons", "exploratory_comparisons"):
@@ -359,6 +385,17 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
         numbers[f"{key}/mean"] = f"{r.off_diagonal_mean:.4f}"
         numbers[f"{key}/std"] = f"{r.off_diagonal_std:.4f}"
         numbers[f"{key}/rank"] = f"{r.relative_rank_min:.2f}–{r.relative_rank_max:.2f}"
+    for r in tables["sweep_verdicts"].itertuples():
+        key = f"verdict/{r.dataset}/{r.verdict}"
+        numbers[f"{key}/kernels"] = str(r.kernels)
+        numbers[f"{key}/accuracy"] = f"{100 * r.accuracy_mean:.1f}%"
+        numbers[f"{key}/range"] = f"{100 * r.accuracy_min:.1f}–{100 * r.accuracy_max:.1f}%"
+        numbers[f"{key}/loss"] = f"{100 * r.loss_mean:.1f}"
+    known = tables["kernel_diagnostics"]
+    expected = known["arm"].map(_KNOWN_KINDS).fillna("healthy")
+    hits = sum(known.at[index, kind] for index, kind in expected.items())
+    numbers["verdict/correct"] = str(hits)
+    numbers["verdict/total"] = str(int(known[list(set(expected))].to_numpy().sum()))
     for r in tables["feature_size"].itertuples():
         numbers[f"features/{r.dataset}/rms"] = f"{r.rms:.2g}"
         numbers[f"features/{r.dataset}/maximum"] = f"{r.median_maximum:.2g}"
@@ -421,6 +458,7 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "scale_sweep": sweep_table(results),
         "kernel_diagnostics": diagnostics_table(results),
         "diagnostic_correlations": correlation_table(results),
+        "sweep_verdicts": verdict_table(results),
         "reproducibility": reproducibility_table(results),
         "replication": replication_table(output.parent),
     }

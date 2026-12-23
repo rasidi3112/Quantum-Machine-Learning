@@ -171,3 +171,6 @@ kept.
    replication gave the same accuracies and epochs as before. Tuning was restarted from the beginning
    after 50 of 3510 tasks. The design did not change. Individual fits can still differ, because training
    amplifies rounding: see [implementation_check.json](../results/study/implementation_check.json).
+3. *After the main and kernel stages (post hoc):* the scale sweep showed kernels that perform at chance
+   although the RQ5 rule calls them healthy. A table that applies the rule to all sweep kernels was added to
+   measure this. The rule itself was not changed.
