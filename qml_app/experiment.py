@@ -63,21 +63,15 @@ def run_directory(cfg: AppConfig, model: str, seed: int) -> Path:
 
 
 def _evaluate_scores(
-    model: str,
-    seed: int,
-    split: Split,
-    scores: np.ndarray,
-    threshold: float,
-    path: Path,
-    label: str,
+    model: str, seed: int, split: Split, scores: np.ndarray, path: Path, label: str
 ) -> dict[str, float]:
-    metrics = compute_metrics(split.labels, scores, threshold)
+    metrics = compute_metrics(split.labels, scores)
     prefix = "kernel" if model.startswith("kernel") else model
     write_json(metrics, path / f"{prefix}_metrics.json")
-    np.save(path / "test_predictions.npy", (scores >= threshold).astype(int))
+    np.save(path / "test_predictions.npy", (scores >= 0).astype(int))
     np.save(path / "test_scores.npy", scores)
     plot_diagnostics(
-        split.labels, scores, threshold, path / f"{prefix}_diagnostics.png", f"{label}, seed {seed}"
+        split.labels, scores, path / f"{prefix}_diagnostics.png", f"{label}, seed {seed}"
     )
     return metrics
 
@@ -109,19 +103,17 @@ def _fit(model: str, cfg: AppConfig, splits: DataSplits, seed: int, path: Path) 
     return details
 
 
-def _score(
-    model: str, cfg: AppConfig, features: np.ndarray, seed: int, path: Path
-) -> tuple[np.ndarray, float]:
-    """Load a saved model and return test scores with their decision threshold."""
+def _score(model: str, cfg: AppConfig, features: np.ndarray, seed: int, path: Path) -> np.ndarray:
+    """Load a saved model and return its decision scores."""
     if model == "vqc":
         vqc = HybridVariationalClassifier(cfg.data.n_qubits, cfg.model)
         weights = torch.load(path / "vqc_weights.pt", map_location="cpu", weights_only=True)
         vqc.load_state_dict(weights)
-        return vqc.predict_proba(features), 0.5
+        return vqc.decision_function(features)
     if model == "svm":
-        return joblib.load(path / "svm_model.pkl").decision_function(features), 0.0
+        return joblib.load(path / "svm_model.pkl").decision_function(features)
     qsvm = QuantumKernelClassifier(cfg.data.n_qubits, cfg.model, _KERNEL_TYPES[model], seed)
-    return qsvm.load(path).decision_function(features), 0.0
+    return qsvm.load(path).decision_function(features)
 
 
 def evaluate_run(model: str, cfg: AppConfig, seed: int) -> dict[str, float]:
@@ -134,9 +126,9 @@ def evaluate_run(model: str, cfg: AppConfig, seed: int) -> dict[str, float]:
     run_cfg = load_config(config_path)
     set_global_seed(seed)
     splits = prepare_data(run_cfg.data, seed)
-    scores, threshold = _score(model, run_cfg, splits.test.features, seed, path)
+    scores = _score(model, run_cfg, splits.test.features, seed, path)
     label = model_labels(run_cfg)[model]
-    return _evaluate_scores(model, seed, splits.test, scores, threshold, path, label)
+    return _evaluate_scores(model, seed, splits.test, scores, path, label)
 
 
 def train_run(model: str, cfg: AppConfig, seed: int) -> tuple[float, dict[str, float]]:

@@ -28,9 +28,9 @@ METRICS = {"accuracy": "Accuracy", "f1": "F1-score", "roc_auc": "ROC-AUC"}
 _BLUE, _INK, _MUTED, _GRID = "#2a78d6", "#1f2328", "#6b7280", "#e5e7eb"
 
 
-def compute_metrics(y_true: np.ndarray, scores: np.ndarray, threshold: float) -> dict[str, float]:
-    """Accuracy, F1 (positive class 1) and ROC-AUC from continuous scores."""
-    y_pred = (scores >= threshold).astype(int)
+def compute_metrics(y_true: np.ndarray, scores: np.ndarray) -> dict[str, float]:
+    """Accuracy, F1 and ROC-AUC of decision scores; scores >= 0 predict class 1."""
+    y_pred = (scores >= 0).astype(int)
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "f1": float(f1_score(y_true, y_pred, zero_division=0)),
@@ -50,9 +50,7 @@ def _style(ax: plt.Axes) -> None:
     ax.title.set_color(_INK)
 
 
-def plot_diagnostics(
-    y_true: np.ndarray, scores: np.ndarray, threshold: float, path: Path, title: str
-) -> None:
+def plot_diagnostics(y_true: np.ndarray, scores: np.ndarray, path: Path, title: str) -> None:
     """Save the ROC curve and the confusion matrix of one run side by side."""
     fig, (ax_roc, ax_cm) = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
     fpr, tpr, _ = roc_curve(y_true, scores)
@@ -66,7 +64,7 @@ def plot_diagnostics(
     )
     _style(ax_roc)
 
-    matrix = confusion_matrix(y_true, scores >= threshold, labels=[0, 1])
+    matrix = confusion_matrix(y_true, scores >= 0, labels=[0, 1])
     ax_cm.imshow(matrix, cmap="Blues", vmin=0)
     for (row, col), value in np.ndenumerate(matrix):
         color = "white" if value > matrix.max() * 0.6 else _INK

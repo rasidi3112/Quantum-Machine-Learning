@@ -21,7 +21,7 @@ def test_saved_run_reproduces_its_metrics(model, small_config):
 
 
 def test_metrics_on_known_values():
-    metrics = compute_metrics(np.array([0, 0, 1, 1]), np.array([0.1, 0.6, 0.7, 0.9]), 0.5)
+    metrics = compute_metrics(np.array([0, 0, 1, 1]), np.array([-0.4, 0.1, 0.2, 0.4]))
     assert metrics == {"accuracy": 0.75, "f1": pytest.approx(0.8), "roc_auc": 1.0}
 
 

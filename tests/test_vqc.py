@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 import torch
 
@@ -23,6 +24,15 @@ def test_batched_forward_matches_single_samples(encoding):
     model = HybridVariationalClassifier(4, ModelConfig(vqc_encoding=encoding)).eval()
     x = torch.randn(5, 4)
     torch.testing.assert_close(model(x), torch.cat([model(row[None]) for row in x]))
+
+
+def test_confident_scores_stay_distinct():
+    model = HybridVariationalClassifier(4, ModelConfig())
+    with torch.no_grad():
+        model.post_net[-1].weight.mul_(1000)
+        model.post_net[-1].bias.fill_(50)
+    scores = model.decision_function(np.random.default_rng(0).normal(size=(50, 4)))
+    assert len(np.unique(scores)) == 50
 
 
 @pytest.mark.parametrize("shots", [None, 100])

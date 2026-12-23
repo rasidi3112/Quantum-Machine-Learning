@@ -21,8 +21,7 @@ _ACTIVATIONS = {"relu": nn.ReLU, "silu": nn.SiLU}
 class HybridVariationalClassifier(nn.Module):
     """Variational circuit followed by a small classical network.
 
-    ``forward`` returns logits. The sigmoid of the paper is applied in
-    ``predict_proba`` and, for numerical stability, inside the training loss.
+    ``forward`` returns logits; the sigmoid of the paper is part of the training loss.
     """
 
     def __init__(self, n_qubits: int, cfg: ModelConfig) -> None:
@@ -43,12 +42,12 @@ class HybridVariationalClassifier(nn.Module):
         return self.post_net(expectations).squeeze(-1)
 
     @torch.no_grad()
-    def predict_proba(self, features: np.ndarray) -> np.ndarray:
-        """Probability of class 1 for each row of ``features``."""
+    def decision_function(self, features: np.ndarray) -> np.ndarray:
+        """Logit of class 1 per row. Unlike probabilities, logits do not saturate at 1."""
         self.eval()
         device = next(self.parameters()).device
         x = torch.as_tensor(features, dtype=torch.float32, device=device)
-        return torch.sigmoid(self(x)).cpu().numpy()
+        return self(x).cpu().numpy()
 
 
 class QuantumKernelClassifier:
