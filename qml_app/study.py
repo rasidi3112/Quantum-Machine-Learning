@@ -336,6 +336,9 @@ def kernel_task(study: Study, tuned: Tuned, dataset: str, seed: int) -> Rows:
 def run_stage(stage: str, study: Study, output: Path, workers: int) -> None:
     """Run or resume one stage; ``tune`` also freezes the selected hyperparameters."""
     raw, tuned_path = output / "raw", output / "tuned.yaml"
+    revision = subprocess.run(
+        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
+    ).stdout.strip()
     start = time.perf_counter()
     if stage == "tune":
         names = ("dataset", "arm", "candidate", "seed")
@@ -364,18 +367,15 @@ def run_stage(stage: str, study: Study, output: Path, workers: int) -> None:
             "kernels": kernel_task,
         }[stage]
         run_tasks(partial(worker, study, tuned), keys, raw / f"{stage}.jsonl", workers)
-    _record_environment(stage, output / "environment.json", time.perf_counter() - start)
+    _record_environment(stage, output / "environment.json", time.perf_counter() - start, revision)
 
 
-def _record_environment(stage: str, path: Path, seconds: float) -> None:
+def _record_environment(stage: str, path: Path, seconds: float, revision: str) -> None:
     """Add versions, code revision and duration of a stage to the environment file."""
     recorded = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    revision = subprocess.run(
-        ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
-    )
     recorded[stage] = {
         "minutes": round(seconds / 60, 1),
-        "code_revision": revision.stdout.strip(),
+        "code_revision": revision,
         "platform": platform.platform(),
         "python": platform.python_version(),
         **{name: version(name) for name in _PACKAGES},

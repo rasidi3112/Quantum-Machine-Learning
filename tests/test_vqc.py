@@ -83,6 +83,19 @@ def test_frozen_circuit_starts_like_the_vqc_and_stays_fixed():
     assert not torch.allclose(*weights["quantum"])
 
 
+@pytest.mark.parametrize("embedding", EMBEDDINGS)
+def test_history_describes_the_whole_model(embedding):
+    """Fixed embeddings are evaluated once before training; the result must not differ."""
+    splits = prepare_data(DataConfig(n_samples=80, feature_scale=0.3), seed=1)
+    set_global_seed(1)
+    model = HybridVariationalClassifier(4, ModelConfig(), embedding)
+    history = train_network(model, splits, TrainingConfig(epochs=3, device="cpu"), seed=1)
+    logits = torch.as_tensor(model.decision_function(splits.val.features))
+    labels = torch.as_tensor(splits.val.labels, dtype=torch.float32)
+    loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, labels).item()
+    assert min(abs(loss - value) for value in history["val_loss"]) < 1e-5
+
+
 def test_linear_readout_has_no_hidden_layer():
     model = HybridVariationalClassifier(4, ModelConfig(hidden_dim=0))
     assert isinstance(model.readout, torch.nn.Linear)
