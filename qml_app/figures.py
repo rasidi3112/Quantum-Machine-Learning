@@ -138,27 +138,38 @@ def _accuracy_by_arm(
 
 
 def _primary_comparisons(study: Study, table: pd.DataFrame) -> plt.Figure:
+    """The effect of the feature scale is far larger than the rest and has its own axes."""
     pairs = list(dict.fromkeys(zip(table["a"], table["b"], strict=True)))
     margin = 100 * study.equivalence_margin
-    figure, panels = _dataset_panels(study, 3.4, sharey=True)
-    for dataset, ax in panels.items():
-        ax.axvspan(-margin, margin, color=_BAND, zorder=0)
-        ax.axvline(0, color=_MUTED, linewidth=1, zorder=1)
-        for index, (a, b) in enumerate(pairs):
-            row = table[(table["dataset"] == dataset) & (table["a"] == a) & (table["b"] == b)]
-            row = row.iloc[0]
-            y = len(pairs) - 1 - index
-            ax.plot([100 * row["low"], 100 * row["high"]], [y, y], color=_BLUE, linewidth=2)
-            face = _BLUE if row["p_holm"] < 0.05 else "white"
-            ax.scatter(
-                100 * row["difference"], y, s=46, color=face, edgecolor=_BLUE, linewidth=2, zorder=3
-            )
-        ax.grid(axis="x")
-        ax.set_xlabel("Difference (percentage points)")
-        labels = [f"{study.arms[a].label} − {study.arms[b].label}" for a, b in pairs]
-        ax.set_yticks(range(len(pairs) - 1, -1, -1), labels)
-        ax.tick_params(axis="y", colors=_INK)
-        ax.set_ylim(-0.6, len(pairs) - 0.4)
+    blocks = (pairs[:1], pairs[1:])
+    figure, axes = plt.subplots(
+        2,
+        len(study.datasets),
+        figsize=(10, 4),
+        sharey="row",
+        layout="constrained",
+        height_ratios=[1.6, len(pairs) - 1],
+    )
+    cells = table.set_index(["dataset", "a", "b"])
+    for index, (row, block) in enumerate(zip(axes, blocks, strict=True)):
+        for ax, dataset in zip(row, study.datasets, strict=True):
+            ax.axvspan(-margin, margin, color=_BAND, zorder=0)
+            ax.axvline(0, color=_MUTED, linewidth=1, zorder=1)
+            for y, pair in enumerate(reversed(block)):
+                cell = cells.loc[(dataset, *pair)]
+                ax.plot([100 * cell["low"], 100 * cell["high"]], [y, y], color=_BLUE, linewidth=2)
+                face = _BLUE if cell["p_holm"] < 0.05 else "white"
+                ring = {"edgecolor": _BLUE, "linewidth": 2, "zorder": 3}
+                ax.scatter(100 * cell["difference"], y, s=46, color=face, **ring)
+            ax.grid(axis="x")
+            labels = [f"{study.arms[a].label} − {study.arms[b].label}" for a, b in reversed(block)]
+            ax.set_yticks(range(len(block)), labels)
+            ax.tick_params(axis="y", colors=_INK)
+            ax.set_ylim(-0.6, len(block) - 0.4)
+            if index == 0:
+                ax.set_title(DATASETS[dataset])
+            else:
+                ax.set_xlabel("Difference (percentage points)")
     dot = {"marker": "o", "linestyle": "", "markeredgecolor": _BLUE, "markeredgewidth": 2}
     handles = [
         Line2D([], [], color=_BLUE, label="Significant after Holm's correction", **dot),
