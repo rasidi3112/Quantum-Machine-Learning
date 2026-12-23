@@ -103,16 +103,23 @@ def summarize(results: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def paired_permutation_pvalue(a: np.ndarray, b: np.ndarray) -> float:
-    """Exact two-sided sign-flip test for paired samples.
+def paired_permutation_pvalue(a: np.ndarray, b: np.ndarray, resamples: int = 100_000) -> float:
+    """Two-sided sign-flip test for paired samples.
 
-    With six seeds the smallest attainable p-value is 2 / 2**6 = 0.031.
+    Up to 16 pairs all sign patterns are enumerated, so six seeds cannot give less than
+    2 / 2**6 = 0.031. The number of patterns doubles with every pair, so larger samples
+    use ``resamples`` random patterns.
     """
     differences = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    observed = abs(differences.mean())
-    signs = np.array(list(product((-1, 1), repeat=len(differences))))
-    permuted = np.abs((signs * differences).mean(axis=1))
-    return float((permuted >= observed - 1e-12).mean())
+    n = len(differences)
+
+    def at_least_as_extreme(signs: np.ndarray) -> np.ndarray:
+        return np.abs(signs @ differences) >= abs(differences.sum()) - 1e-12 * n
+
+    if n <= 16:
+        return float(at_least_as_extreme(np.array(list(product((-1, 1), repeat=n)))).mean())
+    signs = np.random.default_rng(0).choice((-1, 1), size=(resamples, n))
+    return float((at_least_as_extreme(signs).sum() + 1) / (resamples + 1))
 
 
 def compare_to_reference(results: pd.DataFrame, reference: str = "vqc") -> pd.DataFrame:

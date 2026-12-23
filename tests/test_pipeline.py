@@ -3,6 +3,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 from typer.testing import CliRunner
 
 from qml_app.benchmark import run_benchmark
@@ -36,6 +37,15 @@ def test_permutation_test_bounds():
     a = np.arange(6.0)
     assert paired_permutation_pvalue(a + 1, a) == pytest.approx(2 / 64)
     assert paired_permutation_pvalue(a, a) == 1.0
+
+
+def test_permutation_test_handles_thirty_seeds():
+    rng = np.random.default_rng(0)
+    noise = rng.normal(0, 0.05, 30)
+    assert paired_permutation_pvalue(noise + 0.1, np.zeros(30)) < 0.001
+    centred = noise - noise.mean() + 0.005
+    t_test = stats.ttest_1samp(centred, 0).pvalue
+    assert paired_permutation_pvalue(centred, np.zeros(30)) == pytest.approx(t_test, abs=0.02)
 
 
 def test_benchmark_writes_report(small_config, tmp_path):
