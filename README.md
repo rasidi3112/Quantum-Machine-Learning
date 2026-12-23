@@ -27,15 +27,17 @@ of Hybrid Variational Classifiers on NISQ Simulators* ([Zenodo](https://doi.org/
 > **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a bug in
 > release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ kernel still fails on this
 > pipeline, because its features are far too large for the circuit. On moons and circles, a tuned feature
-> scale makes it match or exceed the VQC and vary less between seeds, so the paper's conclusion that
+> scale makes it match the VQC and vary less between seeds, so the paper's conclusion that
 > quantum kernels are the unstable model does not hold. See [docs/paper_alignment.md](docs/paper_alignment.md).
 
 ---
 
 ## Results
 
-Test accuracy in percent, mean ± standard deviation over 30 new seeds. Every model had 30 tuning
-candidates on separate seeds, and the [protocol](docs/protocol.md) was fixed before these runs.
+Test accuracy in percent, mean ± standard deviation over 30 new seeds. Every model had 30 tuning candidates on
+separate seeds, and the [protocol](docs/protocol.md) was fixed before these runs. A
+[confirmation run](docs/protocol.md#11-confirmation-run) (blue in the figure) repeated the planned tests on 30
+further seeds with wider grids and longer training. Its plan was on GitHub before it started.
 
 <!--t:summary-->
 | Model | Moons | Circles | Breast cancer |
@@ -51,17 +53,18 @@ candidates on separate seeds, and the [protocol](docs/protocol.md) was fixed bef
 <!--/t-->
 
 <p align="center">
-  <img src="paper/figures/primary_comparisons.png" alt="Six planned accuracy differences on three datasets" width="850">
+  <img src="paper/figures/confirmation.png" alt="Six planned accuracy differences in both studies" width="850">
 </p>
 
 - **The ZZFeatureMap fails because of the feature scale**, to which it is unusually sensitive. Tuning the scale
-  adds <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
-- **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** The VQC is worse on two datasets.
-- **Training the circuit helps on moons** (<!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over a frozen random circuit, perhaps less with a
-  wider tuning grid) but not on circles. A classical layer of the same size does as well on both.
+  adds <!--n:confirmation/diff/moons/zz-tuned/zz-fixed-->+33.2 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
+- **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** Both are within 2 pp of it
+  on moons and circles. The VQC is slightly worse on circles (<!--n:confirmation/diff/circles/vqc/rbf-->-1.3 pp<!--/n-->). breast_cancer can only reveal large
+  differences, because its splits share samples.
+- **Training the circuit helps a little** (<!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons over a frozen random circuit; the first study
+  overestimated it). A classical layer of the same size does as well.
 - **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
   <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles.
-- breast_cancer decides little: its splits share samples, so only large differences are detectable.
 
 Noise, diagnostics, negative results and limitations are in [paper/findings.md](paper/findings.md).
 
@@ -115,14 +118,11 @@ The second drawing shows the SiLU readout of release 1.0.0; the default is ReLU,
 ### 1. Install
 
 ```bash
-git clone https://github.com/rasidi3112/Quantum-Machine-Learning.git
-cd Quantum-Machine-Learning
+git clone https://github.com/rasidi3112/Quantum-Machine-Learning.git && cd Quantum-Machine-Learning
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e .
+pip install -e .                 # exact versions (Python 3.12+): pip install -r requirements.txt first
 ```
-
-For the exact versions used (Python 3.12+), run `pip install -r requirements.txt` first.
 
 ### 2. Train and evaluate one model
 
@@ -140,18 +140,18 @@ and `logreg`. All options are described in [docs/configuration.md](docs/configur
 python -m qml_app.main report
 ```
 
-This uses the raw results in `results/study/raw/` and also fills in the results on this page.
+This uses the raw results in `results/` and also fills in the results on this page.
 
 ### 4. Repeat the study
 
 ```bash
 python -m qml_app.main study tune          # then: main, robustness, kernels, verify
+python -m qml_app.main study tune --design config/confirmation.yaml --output results/confirmation
 python -m qml_app.main benchmark --output results/paper_protocol
 ```
 
-Interrupted stages resume. Together they took <!--n:environment/hours-->1.2<!--/n--> hours with six
-processes on an Apple M1. `benchmark` repeats the protocol of the paper on its six seeds. `scripts/` shows the
-v1 bug, recomputes the kernel results without this package, and exports VQC weights.
+Interrupted stages resume. The two studies took <!--n:environment/hours-->1.2<!--/n--> and <!--n:confirmation/environment/hours-->1.3<!--/n--> hours with six processes on an Apple M1.
+`benchmark` repeats the paper on its six seeds. `scripts/` holds the v1 bug, an independent check and an export.
 
 ---
 
@@ -159,11 +159,11 @@ v1 bug, recomputes the kernel results without this package, and exports VQC weig
 
 ```plaintext
 Quantum-Machine-Learning/
-├─ config/        # default.yaml (paper), v1_repository.yaml, study.yaml (design of the study)
+├─ config/        # default.yaml (paper), v1_repository.yaml, study.yaml, confirmation.yaml
 ├─ docs/          # protocol, configuration, correction of the paper
 ├─ paper/         # findings, methods, related work, tables, figures
 ├─ qml_app/       # package: data, circuits, kernels, models, study, report
-├─ results/       # raw results of the study and of the replication
+├─ results/       # raw results of both studies and of the replication
 ├─ scripts/
 └─ tests/
 ```

@@ -10,6 +10,11 @@ are corrected by Holm's method. *Exploratory* results have uncorrected p-values 
 multiplicity). "Undecided" means neither a significant difference nor equivalence. Intervals for
 breast_cancer are wide because its splits share samples.
 
+**Two studies.** The *first study* (seeds 2001–2030) has 13 arms and all analyses. The *confirmation run* (seeds
+3001–3030) repeats its 18 planned tests with wider grids and up to 1000 epochs. Its plan was on GitHub before
+it started ([protocol](../docs/protocol.md#11-confirmation-run)). Where the two disagree, the confirmation run
+decides; this rule was part of the plan. Exploratory results are from the first study only.
+
 ## Overview
 
 Accuracy in percent, mean ± standard deviation [tables/main_results.csv]:
@@ -60,25 +65,65 @@ Primary comparisons [tables/primary_comparisons.csv, figures/primary_comparisons
 | Hybrid VQC − VQC, classical layer | Breast cancer | -1.8 | -5.6 to +2.0 | -0.56 | 0.332 | 1.000 | 0.465 | undecided |
 <!--/t-->
 
+### Confirmation run
+
+The confirmation run confirmed <!--n:confirmation/claims/differs/confirmed-->5<!--/n--> of the <!--n:confirmation/claims/differs-->8<!--/n--> significant differences and
+<!--n:confirmation/claims/equivalent/confirmed-->7<!--/n--> of the <!--n:confirmation/claims/equivalent-->7<!--/n--> equivalences of the first study. The differences that were not
+confirmed are now within ±2 pp [tables/confirmation.csv, figures/confirmation.pdf]:
+
+<!--t:confirmation-->
+| Comparison | Dataset | First study (pp) | Confirmation (pp) | 95% CI | p (Holm) | p (equivalence) | Confirmed |
+|---|---|---|---|---|---|---|---|
+| QSVM, tuned ZZ − QSVM, fixed ZZ | Moons | +33.0, QSVM, tuned ZZ better | +33.2, QSVM, tuned ZZ better | +32.4 to +34.0 | < 0.001 | 1.000 | yes |
+| QSVM, tuned ZZ − QSVM, fixed ZZ | Circles | +18.4, QSVM, tuned ZZ better | +17.7, QSVM, tuned ZZ better | +16.7 to +18.7 | < 0.001 | 1.000 | yes |
+| QSVM, tuned ZZ − QSVM, fixed ZZ | Breast cancer | +31.2, QSVM, tuned ZZ better | +32.0, QSVM, tuned ZZ better | +28.7 to +35.4 | < 0.001 | 1.000 | yes |
+| QSVM, tuned ZZ − RBF-SVM | Moons | -1.2, RBF-SVM better, within margin | -0.2, equivalent | -0.4 to +0.0 | 0.956 | < 0.001 | partly |
+| QSVM, tuned ZZ − RBF-SVM | Circles | -0.2, equivalent | -0.6, RBF-SVM better, within margin | -1.0 to -0.3 | 0.012 | < 0.001 | yes |
+| QSVM, tuned ZZ − RBF-SVM | Breast cancer | +0.6, undecided | +0.9, undecided | -3.0 to +4.8 | 1.000 | 0.279 | nothing to confirm |
+| Hybrid VQC − RBF-SVM | Moons | -2.1, RBF-SVM better | -0.5, equivalent | -1.3 to +0.3 | 1.000 | < 0.001 | no |
+| Hybrid VQC − RBF-SVM | Circles | -1.6, RBF-SVM better | -1.3, RBF-SVM better, within margin | -1.7 to -0.9 | < 0.001 | < 0.001 | yes |
+| Hybrid VQC − RBF-SVM | Breast cancer | -0.4, undecided | +1.0, undecided | -2.7 to +4.7 | 1.000 | 0.285 | nothing to confirm |
+| Hybrid VQC − QSVM, tuned ZZ | Moons | -0.9, equivalent | -0.3, equivalent | -1.1 to +0.5 | 1.000 | < 0.001 | yes |
+| Hybrid VQC − QSVM, tuned ZZ | Circles | -1.5, QSVM, tuned ZZ better, within margin | -0.7, equivalent | -1.2 to -0.1 | 0.142 | < 0.001 | partly |
+| Hybrid VQC − QSVM, tuned ZZ | Breast cancer | -1.0, undecided | +0.1, undecided | -3.6 to +3.8 | 1.000 | 0.148 | nothing to confirm |
+| Hybrid VQC − VQC, frozen circuit | Moons | +3.5, Hybrid VQC better | +1.8, Hybrid VQC better | +0.7 to +2.9 | 0.024 | 0.380 | yes |
+| Hybrid VQC − VQC, frozen circuit | Circles | +0.6, equivalent | +1.1, Hybrid VQC better, within margin | +0.5 to +1.6 | 0.007 | < 0.001 | yes |
+| Hybrid VQC − VQC, frozen circuit | Breast cancer | +3.8, undecided | +2.0, undecided | -2.5 to +6.5 | 1.000 | 0.500 | nothing to confirm |
+| Hybrid VQC − VQC, classical layer | Moons | -0.9, equivalent | -1.0, equivalent | -1.7 to -0.3 | 0.060 | 0.003 | yes |
+| Hybrid VQC − VQC, classical layer | Circles | -0.9, equivalent | +0.3, equivalent | -0.4 to +1.0 | 1.000 | < 0.001 | yes |
+| Hybrid VQC − VQC, classical layer | Breast cancer | -1.8, undecided | -1.0, undecided | -3.5 to +1.6 | 1.000 | 0.202 | nothing to confirm |
+<!--/t-->
+
+Accuracy in the confirmation run [tables/confirmation_main_results.csv]:
+
+<!--t:confirmation_accuracy-->
+| Model | Moons | Circles | Breast cancer |
+|---|---|---|---|
+| Hybrid VQC | 91.7 ± 2.1 | 81.0 ± 1.3 | 94.1 ± 2.6 |
+| QSVM, tuned ZZ | 92.0 ± 1.2 | 81.7 ± 1.0 | 94.0 ± 2.5 |
+| QSVM, fixed ZZ | 58.8 ± 1.9 | 64.0 ± 2.4 | 62.0 ± 1.3 |
+| RBF-SVM | 92.2 ± 1.3 | 82.3 ± 0.8 | 93.1 ± 3.0 |
+| VQC, frozen circuit | 89.8 ± 2.7 | 80.0 ± 2.0 | 92.1 ± 3.4 |
+| VQC, classical layer | 92.7 ± 1.7 | 80.8 ± 1.6 | 95.0 ± 1.7 |
+<!--/t-->
+
 ## RQ1. Feature scale or feature map?
 
 **The scale is the cause, and this map is unusually sensitive to it.**
 
-- *Primary.* Tuning the common scale of the features raises the ZZ kernel by
-  <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n--> (CI <!--n:diff/moons/zz-tuned/zz-fixed/ci-->+32.2 to +33.8<!--/n-->) on moons,
-  <!--n:diff/circles/zz-tuned/zz-fixed-->+18.4 pp<!--/n-->
-  (<!--n:diff/circles/zz-tuned/zz-fixed/ci-->+17.7 to +19.2<!--/n-->) on circles and
-  <!--n:diff/breast_cancer/zz-tuned/zz-fixed-->+31.2 pp<!--/n-->
-  (<!--n:diff/breast_cancer/zz-tuned/zz-fixed/ci-->+28.1 to +34.4<!--/n-->) on breast_cancer, all with p
-  <!--n:diff/moons/zz-tuned/zz-fixed/holm-->< 0.001<!--/n-->. Both models had 30 candidates, so this is not an effect
-  of tuning effort.
-- *Primary.* What remains after tuning is small where it can be measured. The tuned ZZ kernel minus the RBF-SVM
-  is <!--n:diff/moons/zz-tuned/rbf-->-1.2 pp<!--/n--> on moons
-  (<!--n:diff/moons/zz-tuned/rbf/ci-->-1.5 to -0.8<!--/n-->, p <!--n:diff/moons/zz-tuned/rbf/holm-->< 0.001<!--/n-->), which is
-  significant but within the 2 pp margin. The two are equivalent on circles
-  (<!--n:diff/circles/zz-tuned/rbf-->-0.2 pp<!--/n-->) and undecided on breast_cancer
-  (<!--n:diff/breast_cancer/zz-tuned/rbf-->+0.6 pp<!--/n-->,
-  <!--n:diff/breast_cancer/zz-tuned/rbf/ci-->-3.1 to +4.3<!--/n-->).
+- *Primary, confirmed.* Tuning the common scale of the features raises the ZZ kernel by <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n-->
+  (CI <!--n:diff/moons/zz-tuned/zz-fixed/ci-->+32.2 to +33.8<!--/n-->) on moons, <!--n:diff/circles/zz-tuned/zz-fixed-->+18.4 pp<!--/n-->
+  (<!--n:diff/circles/zz-tuned/zz-fixed/ci-->+17.7 to +19.2<!--/n-->) on circles and <!--n:diff/breast_cancer/zz-tuned/zz-fixed-->+31.2 pp<!--/n-->
+  (<!--n:diff/breast_cancer/zz-tuned/zz-fixed/ci-->+28.1 to +34.4<!--/n-->) on breast_cancer, all with p <!--n:diff/moons/zz-tuned/zz-fixed/holm-->< 0.001<!--/n-->. The
+  confirmation run gives <!--n:confirmation/diff/moons/zz-tuned/zz-fixed-->+33.2 pp<!--/n-->, <!--n:confirmation/diff/circles/zz-tuned/zz-fixed-->+17.7 pp<!--/n--> and
+  <!--n:confirmation/diff/breast_cancer/zz-tuned/zz-fixed-->+32.0 pp<!--/n-->. Both models had the same number of candidates, so this is not an effect of
+  tuning effort.
+- *Primary.* What remains after tuning is small where it can be measured. The tuned ZZ kernel is within 2 pp of the
+  RBF-SVM on moons and circles in both studies. Its deficit on moons in the first study
+  (<!--n:diff/moons/zz-tuned/rbf-->-1.2 pp<!--/n-->, p <!--n:diff/moons/zz-tuned/rbf/holm-->< 0.001<!--/n-->) was not confirmed: in the confirmation run, which
+  allows C up to 10⁶, it is <!--n:confirmation/diff/moons/zz-tuned/rbf-->-0.2 pp<!--/n--> (<!--n:confirmation/diff/moons/zz-tuned/rbf/ci-->-0.4 to +0.0<!--/n-->). On circles the confirmation run finds a small deficit
+  (<!--n:confirmation/diff/circles/zz-tuned/rbf-->-0.6 pp<!--/n-->, p = <!--n:confirmation/diff/circles/zz-tuned/rbf/holm-->0.012<!--/n-->) where the first study found none.
+  breast_cancer is undecided in both.
 - *Exploratory.* The map is not innocent. On the same unscaled features of moons the ZZ kernel reaches
   <!--n:sweep/moons/zz-tuned/unscaled-->57.2%<!--/n-->, but the angle kernel
   <!--n:sweep/moons/angle/unscaled-->82.8%<!--/n--> and the RBF kernel
@@ -99,17 +144,18 @@ Primary comparisons [tables/primary_comparisons.csv, figures/primary_comparisons
 
 ## RQ2. VQC, QSVM and classical models with equal tuning budgets
 
-**Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM on any dataset. The VQC is
-slightly worse on two.**
+**Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM on any dataset, in either
+study. The VQC is slightly worse on circles.**
 
-- *Primary.* VQC against RBF-SVM: <!--n:diff/moons/vqc/rbf-->-2.1 pp<!--/n-->
-  (<!--n:diff/moons/vqc/rbf/ci-->-3.1 to -1.1<!--/n-->, p = <!--n:diff/moons/vqc/rbf/holm-->0.003<!--/n-->) on moons,
-  <!--n:diff/circles/vqc/rbf-->-1.6 pp<!--/n--> (<!--n:diff/circles/vqc/rbf/ci-->-2.2 to -1.1<!--/n-->, p
-  <!--n:diff/circles/vqc/rbf/holm-->< 0.001<!--/n-->) on circles, undecided on breast_cancer
-  (<!--n:diff/breast_cancer/vqc/rbf-->-0.4 pp<!--/n-->, <!--n:diff/breast_cancer/vqc/rbf/ci-->-4.1 to +3.4<!--/n-->).
-- *Primary.* VQC against tuned ZZ kernel: equivalent on moons (<!--n:diff/moons/vqc/zz-tuned-->-0.9 pp<!--/n-->), the
-  kernel is better on circles (<!--n:diff/circles/vqc/zz-tuned-->-1.5 pp<!--/n-->, p
-  <!--n:diff/circles/vqc/zz-tuned/holm-->< 0.001<!--/n-->, within the margin), undecided on breast_cancer.
+- *Primary.* VQC against RBF-SVM. On circles the VQC is worse in both studies: <!--n:diff/circles/vqc/rbf-->-1.6 pp<!--/n-->, then
+  <!--n:confirmation/diff/circles/vqc/rbf-->-1.3 pp<!--/n--> (<!--n:confirmation/diff/circles/vqc/rbf/ci-->-1.7 to -0.9<!--/n-->, p <!--n:confirmation/diff/circles/vqc/rbf/holm-->< 0.001<!--/n-->). On moons its deficit of
+  <!--n:diff/moons/vqc/rbf-->-2.1 pp<!--/n--> (p = <!--n:diff/moons/vqc/rbf/holm-->0.003<!--/n-->) was not confirmed: in the confirmation run, with
+  longer training and wider grids, it is <!--n:confirmation/diff/moons/vqc/rbf-->-0.5 pp<!--/n--> (<!--n:confirmation/diff/moons/vqc/rbf/ci-->-1.3 to +0.3<!--/n-->), which is equivalent. breast_cancer is undecided in both
+  (<!--n:diff/breast_cancer/vqc/rbf-->-0.4 pp<!--/n--> and <!--n:confirmation/diff/breast_cancer/vqc/rbf-->+1.0 pp<!--/n-->).
+- *Primary.* VQC against tuned ZZ kernel. The two are equivalent on moons in both studies (<!--n:diff/moons/vqc/zz-tuned-->-0.9 pp<!--/n--> and
+  <!--n:confirmation/diff/moons/vqc/zz-tuned-->-0.3 pp<!--/n-->). On circles the kernel was better in the first study (<!--n:diff/circles/vqc/zz-tuned-->-1.5 pp<!--/n-->), but the
+  confirmation run finds equivalence (<!--n:confirmation/diff/circles/vqc/zz-tuned-->-0.7 pp<!--/n-->, p = <!--n:confirmation/diff/circles/vqc/zz-tuned/holm-->0.142<!--/n-->). breast_cancer is
+  undecided.
 - *Exploratory.* The VQC needs a tuned feature scale, too. It is better than a VQC on unscaled features by
   <!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->, <!--n:diff/circles/vqc/vqc-raw-->+8.1 pp<!--/n--> and
   <!--n:diff/breast_cancer/vqc/vqc-raw-->+30.9 pp<!--/n--> (moons, circles, breast_cancer),
@@ -127,19 +173,21 @@ slightly worse on two.**
 
 ## RQ3. Quantum layer or classical readout?
 
-**Both do work, but nothing points to a specifically quantum contribution.**
+**Training the circuit helps a little, but a classical layer of the same size does as well. Nothing points to a
+specifically quantum contribution.**
 
-- *Primary.* Training the circuit helps on moons: <!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over the same
-  circuit frozen at random weights (<!--n:diff/moons/vqc/vqc-frozen/ci-->+2.0 to +5.0<!--/n-->, p
-  <!--n:diff/moons/vqc/vqc-frozen/holm-->< 0.001<!--/n-->). On circles the two are equivalent
-  (<!--n:diff/circles/vqc/vqc-frozen-->+0.6 pp<!--/n-->), and on breast_cancer the comparison is undecided
-  (<!--n:diff/breast_cancer/vqc/vqc-frozen-->+3.8 pp<!--/n-->,
-  <!--n:diff/breast_cancer/vqc/vqc-frozen/ci-->-2.7 to +10.4<!--/n-->). The benefit on moons may be
-  overestimated, because the learning rate of the frozen circuit is at the edge of its grid (see Limitations).
-- *Primary.* A classical layer with the same 36 parameters is equivalent to the circuit on moons
-  (<!--n:diff/moons/vqc/vqc-classical-->-0.9 pp<!--/n-->) and circles
-  (<!--n:diff/circles/vqc/vqc-classical-->-0.9 pp<!--/n-->) and undecided on breast_cancer
-  (<!--n:diff/breast_cancer/vqc/vqc-classical-->-1.8 pp<!--/n-->).
+- *Primary, confirmed at half the size.* On moons training the circuit adds <!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over the same
+  circuit frozen at random weights in the first study, but <!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n-->
+  (<!--n:confirmation/diff/moons/vqc/vqc-frozen/ci-->+0.7 to +2.9<!--/n-->, p = <!--n:confirmation/diff/moons/vqc/vqc-frozen/holm-->0.024<!--/n-->) in the confirmation run. The first
+  value was inflated, because at most 100 epochs with a patience of 30 were too few for the frozen circuit: on
+  the same tuning data, longer training and wider grids raise it from <!--n:tuned/moons/vqc-frozen/accuracy-->87.9%<!--/n--> to <!--n:confirmation/tuned/moons/vqc-frozen/accuracy-->91.4%<!--/n-->, but the trained circuit only
+  from <!--n:tuned/moons/vqc/accuracy-->91.9%<!--/n--> to <!--n:confirmation/tuned/moons/vqc/accuracy-->92.4%<!--/n-->. The benefit could shrink further (see Limitations).
+- *Primary.* On circles the first study found equivalence (<!--n:diff/circles/vqc/vqc-frozen-->+0.6 pp<!--/n-->). The confirmation run confirms
+  that the difference is below 2 pp and finds a small benefit (<!--n:confirmation/diff/circles/vqc/vqc-frozen-->+1.1 pp<!--/n-->,
+  p = <!--n:confirmation/diff/circles/vqc/vqc-frozen/holm-->0.007<!--/n-->). breast_cancer is undecided in both.
+- *Primary, confirmed.* A classical layer with the same 36 parameters is equivalent to the circuit on moons
+  (<!--n:diff/moons/vqc/vqc-classical-->-0.9 pp<!--/n--> and <!--n:confirmation/diff/moons/vqc/vqc-classical-->-1.0 pp<!--/n-->) and circles (<!--n:diff/circles/vqc/vqc-classical-->-0.9 pp<!--/n--> and
+  <!--n:confirmation/diff/circles/vqc/vqc-classical-->+0.3 pp<!--/n-->), and undecided on breast_cancer.
 - *Exploratory.* With a linear readout the circuit has to do the work, and training it is worth
   <!--n:diff/moons/vqc-linear/vqc-frozen-linear-->+10.7 pp<!--/n-->,
   <!--n:diff/circles/vqc-linear/vqc-frozen-linear-->+8.1 pp<!--/n--> and
@@ -194,7 +242,9 @@ test sample.
   accurate to begin with. At C = 10 it reaches <!--n:by_c/moons/zz-tuned/1024/10-->85.6%<!--/n--> with shots, more than at the
   tuned value (<!--n:by_c/moons/zz-tuned/1024/10000-->82.4%<!--/n-->) and still well below the exact
   <!--n:noise/moons/zz-tuned/0/exact-->91.2%<!--/n-->. A likely mechanism is that a small feature scale puts the information into
-  small differences between kernel entries, and a large C fits their shot noise.
+  small differences between kernel entries, and a large C fits their shot noise. The confirmation run selected an
+  even larger C on moons (<!--n:confirmation/tuned/moons/zz-tuned/regularization-->1e+06<!--/n-->) and breast_cancer
+  (<!--n:confirmation/tuned/breast_cancer/zz-tuned/regularization-->1e+06<!--/n-->); those kernels were not tested with shots.
 - **Shots, VQC.** 1024 shots per prediction change it by <!--n:noise/moons/vqc/0/1024/change-->-2.1 pp<!--/n-->,
   <!--n:noise/circles/vqc/0/1024/change-->-1.4 pp<!--/n--> and <!--n:noise/breast_cancer/vqc/0/1024/change-->-1.6 pp<!--/n--> (moons, circles,
   breast_cancer), 128 shots by <!--n:noise/moons/vqc/0/128/change-->-6.8 pp<!--/n-->, <!--n:noise/circles/vqc/0/128/change-->-8.5 pp<!--/n--> and
@@ -246,12 +296,12 @@ test sample.
 | Claim | Status | Evidence |
 |---|---|---|
 | QSVM accuracy is 50.0% ± 0.0% | **Falls** | Artifact of the readout bug; the unchanged v1 code gives 1/16 for every kernel entry [results/v1_original/results.json] |
-| The QSVM is unstable and collapses in four of six runs | **Falls** | The two F1 values are those of a constant prediction. The tuned ZZ kernel varies less than the VQC on moons (standard deviation <!--n:main/moons/zz-tuned/std-->1.3%<!--/n--> against <!--n:main/moons/vqc/std-->2.7%<!--/n-->) and circles (<!--n:main/circles/zz-tuned/std-->0.9%<!--/n--> against <!--n:main/circles/vqc/std-->1.5%<!--/n-->) |
+| The QSVM is unstable and collapses in four of six runs | **Falls** | The two F1 values are those of a constant prediction; the unchanged v1 code gives both on these seeds [results/v1_original/kernel_scores.json]. The tuned ZZ kernel varies less than the VQC on moons (standard deviation <!--n:main/moons/zz-tuned/std-->1.3%<!--/n--> against <!--n:main/moons/vqc/std-->2.7%<!--/n-->, confirmation run <!--n:confirmation/main/moons/zz-tuned/std-->1.2%<!--/n--> against <!--n:confirmation/main/moons/vqc/std-->2.1%<!--/n-->) and circles (<!--n:main/circles/zz-tuned/std-->0.9%<!--/n--> against <!--n:main/circles/vqc/std-->1.5%<!--/n-->, confirmation run <!--n:confirmation/main/circles/zz-tuned/std-->1.0%<!--/n--> against <!--n:confirmation/main/circles/vqc/std-->1.3%<!--/n-->) |
 | The fixed ZZFeatureMap fails on this task | **Holds, for another reason** | <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons; the kernel is close to that of random states, not uniform, and tuning the feature scale removes the failure |
-| The VQC is the more reliable model | **Falls as a general claim** | On the unscaled features of the paper the VQC is ahead of the fixed ZZ kernel (<!--n:main/moons/vqc-raw/accuracy-->72.5%<!--/n--> against <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons), but both are far below their tuned versions. With a tuned scale the ZZ kernel is equivalent to the VQC on moons, better on circles, and varies less |
-| The VQC reaches 81.1% ± 5.8% | **Changes** | With the listed hyperparameters <!--n:replication/paper_protocol/vqc-->69.4% ± 8.8%<!--/n-->, with the unchanged v1 code <!--n:replication/v1_original/vqc-->79.7% ± 8.7%<!--/n-->; tuned and on new seeds <!--n:main/moons/vqc/accuracy-->90.6%<!--/n--> |
-| The VQC succeeds because circuit and readout co-adapt | **Partly** | Training the circuit helps on moons, but a classical layer of the same size does equally well (RQ3) |
-| The RBF-SVM beats both quantum models | **Partly** | It has the higher mean on moons and circles, but the tuned ZZ kernel is within 2 pp of it on both |
+| The VQC is the more reliable model | **Falls as a general claim** | On the unscaled features of the paper the VQC is ahead of the fixed ZZ kernel (<!--n:main/moons/vqc-raw/accuracy-->72.5%<!--/n--> against <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons), but both are far below their tuned versions. With a tuned scale the ZZ kernel is equivalent to the VQC on moons and circles (confirmation run) and varies less |
+| The VQC reaches 81.1% ± 5.8% | **Changes** | With the listed hyperparameters <!--n:replication/paper_protocol/vqc-->69.4% ± 8.8%<!--/n-->, with the unchanged v1 code <!--n:replication/v1_original/vqc-->79.7% ± 8.7%<!--/n-->; tuned and on new seeds <!--n:main/moons/vqc/accuracy-->90.6%<!--/n--> (first study) and <!--n:confirmation/main/moons/vqc/accuracy-->91.7%<!--/n--> (confirmation run) |
+| The VQC succeeds because circuit and readout co-adapt | **Partly** | Training the circuit adds <!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons and <!--n:confirmation/diff/circles/vqc/vqc-frozen-->+1.1 pp<!--/n--> on circles in the confirmation run, but a classical layer of the same size does equally well (RQ3) |
+| The RBF-SVM beats both quantum models | **Partly** | It has the highest mean of the three on moons and circles in both studies, but in the confirmation run both quantum models are within 2 pp of it there. breast_cancer is undecided |
 | The RBF-SVM exceeds 85% on all six seeds | **Falls** | Its lowest value on these seeds is <!--n:replication/paper_protocol/svm/minimum-->80.0%<!--/n--> [results/paper_protocol/per_seed.csv] |
 | Fixed feature maps need adaptation or pre-screening | **Partly** | Tuning one scale suffices; training bandwidths adds nothing. Screening detects broken kernels but does not predict accuracy (RQ5) |
 | Results are bit-for-bit reproducible on every platform | **Changes** | On one machine <!--n:verify/identical-->1170<!--/n--> of <!--n:verify/runs-->1170<!--/n--> repeated runs were identical, and the replication gives the same accuracies on Linux and macOS (only the adaptive kernel differs from release 2.0.0, because its search was fixed; the old code gives the old values on both). But training amplifies rounding: two equivalent simulations of the VQC disagree in <!--n:implementation/different-->40<!--/n--> of <!--n:implementation/fits-->250<!--/n--> fits, by up to <!--n:implementation/largest-->9.6 pp<!--/n-->, with a mean difference of <!--n:implementation/mean-->+0.02 pp<!--/n--> [results/study/implementation_check.json] |
@@ -268,15 +318,16 @@ test sample.
   <!--n:sweep/moons/zz-tuned/1-->63.3%<!--/n--> on moons at scale 1.
 - **Equal budgets** means equal numbers of candidates, not equal computing time or search dimensions. The
   intervals do not include the uncertainty of tuning.
-- **Edges of the grids.** <!--n:edge/models-->26<!--/n--> of <!--n:edge/total-->39<!--/n--> tuned models have a value at the edge of
-  its grid, mostly C (<!--n:edge/regularization-->11<!--/n-->) or the learning rate (<!--n:edge/learning_rate-->10<!--/n-->)
-  [tables/tuned_hyperparameters.csv]. The protocol did not allow grids to be extended, so results could change
-  where the tuning accuracy was still rising. For the tuned ZZ kernel, C = <!--n:tuned/moons/zz-tuned/regularization-->10,000<!--/n-->
-  beats all smaller values by at least <!--n:edge/moons/zz-tuned-->1.7 pp<!--/n--> on moons and <!--n:edge/breast_cancer/zz-tuned-->2.7 pp<!--/n--> on
-  breast_cancer, so part of its deficit to the RBF-SVM on moons may come from the grid. For the frozen circuit
-  on moons, the learning rate <!--n:tuned/moons/vqc-frozen/learning_rate-->0.03<!--/n--> beats the smaller ones by at
-  least <!--n:edge/moons/vqc-frozen-->1.8 pp<!--/n-->, so a wider grid could shrink the benefit of training the circuit. The VQC on
-  circles is at the edge with its scale and its learning rate, but gains at most <!--n:edge/circles/vqc-->0.2 pp<!--/n--> there.
+- **Edges of the grids.** In the first study <!--n:edge/models-->26<!--/n--> of <!--n:edge/total-->39<!--/n--> tuned models have a value at the edge of its
+  grid [tables/tuned_hyperparameters.csv], and some of its significant differences disappeared with wider grids and
+  longer training. The wider grids have edges, too: <!--n:confirmation/edge/models-->11<!--/n--> of <!--n:confirmation/edge/total-->18<!--/n--> models of the confirmation run
+  [tables/confirmation_tuned_hyperparameters.csv]. The smallest learning rate, 0.01, was selected for
+  <!--n:confirmation/edge/learning_rate-->7<!--/n--> of the nine networks, because 0.003 had been left out. The gains at the edges are mostly smaller
+  than before, but for the frozen circuit still
+  <!--n:confirmation/edge/moons/vqc-frozen-->1.1 pp<!--/n--> on moons and <!--n:confirmation/edge/breast_cancer/vqc-frozen-->1.4 pp<!--/n--> on breast_cancer. The benefit of training the circuit
+  could therefore shrink further.
+- **Seeds and grids changed together.** The confirmation run cannot fully separate the two reasons why a difference
+  changed. The tuning accuracies, which use the same data in both studies, show the effect of grids and training alone.
 - **Validation data.** Networks use the validation split for early stopping; SVMs and logistic regression do
   not. This favours the networks slightly.
 - **Equivalence.** The margin of 2 pp is a convention set in the protocol. Equivalence tests are not
@@ -289,8 +340,9 @@ test sample.
 ## Not verified
 
 - Nothing was run on quantum hardware or on a GPU.
-- The protocol was pushed to GitHub together with the results. That it came first follows only from the order of
-  the commits ([protocol](../docs/protocol.md#10-changes-after-the-first-version)).
+- The protocol of the first study was pushed to GitHub together with its results. That it came first follows only
+  from the order of the commits ([protocol](../docs/protocol.md#10-changes-after-the-first-version)). The plan of the
+  confirmation run was pushed at <!--n:confirmation/plan/pushed-->2026-12-23 13:43:34 UTC<!--/n-->, before its first task finished at <!--n:confirmation/tune/first-->2026-12-23 13:44:47 UTC<!--/n-->.
 - The raw outputs behind the tables of the old paper are not in the repository. That its VQC numbers came
   from the repository settings is an inference from the replication.
 - Some related work was read only in part or as an abstract; [related_work.md](related_work.md) says which.

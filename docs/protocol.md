@@ -247,3 +247,13 @@ This plan and the analysis code are pushed before tuning starts. The push time i
 [activity log](https://github.com/rasidi3112/Quantum-Machine-Learning/activity?ref=research/v3-real-dates), and
 every raw line of the run records when its task finished. This shows that the plan was public before the
 results. It cannot show that nobody tried these seeds in private before.
+
+### Outcome
+
+*Added after the run.* The plan reached GitHub as commit `<!--n:confirmation/plan/commit-->01d21c1<!--/n-->` at <!--n:confirmation/plan/pushed-->2026-12-23 13:43:34 UTC<!--/n-->. The first tuning task finished at
+<!--n:confirmation/tune/first-->2026-12-23 13:44:47 UTC<!--/n-->, and the main runs finished between <!--n:confirmation/main/first-->2026-12-23 14:52:28 UTC<!--/n--> and
+<!--n:confirmation/main/last-->2026-12-23 14:56:50 UTC<!--/n-->. All stages ran from a fresh clone of that commit. There was no deviation from this plan. Results
+are in [paper/findings.md](../paper/findings.md#confirmation-run).
+
+One weakness of the plan showed afterwards. The smallest learning rate of the first study, 0.003, had been left
+out, and the new smallest value, 0.01, was then selected for most networks.

@@ -66,4 +66,6 @@ These points are narrow, and the search behind them cannot prove that nobody mad
   the mean fidelity of random states, so a check of the mean kernel value takes the bug for
   concentration, as the earlier paper did. The diagonal and the spread separate them.
 - **One protocol for kernels, a VQC and its ablations**, with the feature scale tunable for every model.
+- **An ablation that depends on the training budget.** The benefit of training the circuit on moons fell by about half
+  once the frozen circuit was trained for longer. We did not check whether others have reported this.
 - **Negative and undecided results are reported** with equivalence tests instead of as "no difference".

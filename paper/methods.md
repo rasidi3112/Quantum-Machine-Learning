@@ -1,6 +1,7 @@
 # Methods as used
 
-Settings of the runs behind [findings.md](findings.md). The design is
+Settings of the runs behind [findings.md](findings.md). Unless stated otherwise they are those of the first
+study. The design is
 [config/study.yaml](../config/study.yaml), the reasoning is in [docs/protocol.md](../docs/protocol.md),
 versions and durations are in [environment.json](../results/study/environment.json).
 
@@ -107,6 +108,36 @@ at least three values). Selected values:
 | Breast cancer | Frozen circuit, linear readout | feature_scale=2, learning_rate=0.03, patience=10 | 76.0% | feature_scale, learning_rate | 1.2 |
 <!--/t-->
 
+## Confirmation run
+
+The plan is [section 11 of the protocol](../docs/protocol.md#11-confirmation-run), the design
+[config/confirmation.yaml](../config/confirmation.yaml). Data, tuning seeds, circuits, tests and code are those of the
+first study. New are the seeds 3001–3030, 54 candidates per arm with wider grids, and up to 1000 epochs. It has
+the six arms of the primary comparisons. Selected values:
+
+<!--t:confirmation_tuning-->
+| Dataset | Model | Selected | Tuning accuracy | At grid edge | Edge gain (pp) |
+|---|---|---|---|---|---|
+| Moons | Hybrid VQC | feature_scale=0.1, learning_rate=0.01, patience=300 | 92.4% | learning_rate, patience | 0.6 |
+| Moons | QSVM, tuned ZZ | feature_scale=0.02, regularization=1e+06 | 92.4% | regularization | 0.5 |
+| Moons | QSVM, fixed ZZ | regularization=1.684 | 58.7% |  |  |
+| Moons | RBF-SVM | feature_scale=0.2, regularization=100000 | 92.9% |  |  |
+| Moons | VQC, frozen circuit | feature_scale=0.1, learning_rate=0.01, patience=300 | 91.4% | learning_rate, patience | 1.1 |
+| Moons | VQC, classical layer | feature_scale=2, learning_rate=0.01, patience=100 | 92.4% | learning_rate | 0.0 |
+| Circles | Hybrid VQC | feature_scale=0.2, learning_rate=0.01, patience=100 | 81.3% | learning_rate | 0.3 |
+| Circles | QSVM, tuned ZZ | feature_scale=0.1, regularization=1 | 81.7% |  |  |
+| Circles | QSVM, fixed ZZ | regularization=0.3525 | 64.7% |  |  |
+| Circles | RBF-SVM | feature_scale=1, regularization=0.1 | 82.3% |  |  |
+| Circles | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.01, patience=100 | 80.7% | learning_rate | 0.1 |
+| Circles | VQC, classical layer | feature_scale=1, learning_rate=0.01, patience=30 | 81.6% | learning_rate, patience | 0.4 |
+| Breast cancer | Hybrid VQC | feature_scale=0.2, learning_rate=0.03, patience=300 | 89.5% | patience | 0.2 |
+| Breast cancer | QSVM, tuned ZZ | feature_scale=0.1, regularization=1e+06 | 89.3% | regularization | 0.2 |
+| Breast cancer | QSVM, fixed ZZ | regularization=0.5212 | 63.4% |  |  |
+| Breast cancer | RBF-SVM | feature_scale=1, regularization=100000 | 90.4% |  |  |
+| Breast cancer | VQC, frozen circuit | feature_scale=0.2, learning_rate=0.03, patience=300 | 86.3% | patience | 1.4 |
+| Breast cancer | VQC, classical layer | feature_scale=0.5, learning_rate=0.01, patience=100 | 90.8% | learning_rate | 0.2 |
+<!--/t-->
+
 ## Statistics
 
 As in [section 6 of the protocol](../docs/protocol.md#6-statistics), implemented in `qml_app/stats.py`.
@@ -145,8 +176,9 @@ and `schuirmann1987`, the paper under revision `rasidi2025`.
 ## Reproducibility
 
 Every task is a function of the design, the frozen hyperparameters and its seed, and runs in one thread.
-All main runs were repeated: <!--n:verify/identical-->1170<!--/n--> of
-<!--n:verify/runs-->1170<!--/n--> runs gave identical metrics. `scripts/recompute_independently.py` does not use
+All main runs of both studies were repeated: <!--n:verify/identical-->1170<!--/n--> of
+<!--n:verify/runs-->1170<!--/n--> runs of the first study and <!--n:confirmation/verify/identical-->540<!--/n--> of <!--n:confirmation/verify/runs-->540<!--/n--> of the
+confirmation run gave identical metrics. `scripts/recompute_independently.py` does not use
 the package and reproduces <!--n:independent/identical-->357<!--/n--> of
 <!--n:independent/runs-->360<!--/n--> kernel runs exactly, the others to one test sample, and all primary
 p-values. Commands:
@@ -157,5 +189,8 @@ python -m qml_app.main study main
 python -m qml_app.main study robustness
 python -m qml_app.main study kernels
 python -m qml_app.main study verify
+python -m qml_app.main study tune --design config/confirmation.yaml --output results/confirmation
+python -m qml_app.main study main --design config/confirmation.yaml --output results/confirmation
+python -m qml_app.main study verify --design config/confirmation.yaml --output results/confirmation
 python -m qml_app.main report
 ```
