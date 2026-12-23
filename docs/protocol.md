@@ -1,8 +1,8 @@
 # Protocol of the v3 study
 
-This protocol was committed before any model was run on the evaluation seeds 2001–2030. The
-machine-readable design is [config/study.yaml](../config/study.yaml). Changes made later are listed
-in [section 10](#10-changes-after-the-first-version).
+This protocol was committed before the tuning and the main runs. The machine-readable design is
+[config/study.yaml](../config/study.yaml). [Section 10](#10-changes-after-the-first-version) lists all later
+changes and discloses one earlier use of an evaluation seed.
 
 ## 1. Questions
 
@@ -168,8 +168,8 @@ models on seed 2001. Only pass or fail was shown. The tests now use other seeds.
 
 1. *While tuning was running, before any main run:* the eight exploratory comparisons were listed in the
    design file, so that they cannot be picked by their results.
-2. *Before any main run:* the VQC was simulated gate by gate for every batch, which made tuning take about
-   three hours. The trained layers are now applied as one matrix to encoded states that are computed once
+2. *Before any main run:* the VQC was simulated gate by gate for every batch, which would have made tuning take
+   about three hours. The trained layers are now applied as one matrix to encoded states that are computed once
    per fit. Outputs and gradients agree with PennyLane to 10⁻⁵ (tested), and the twelve VQC runs of the
    replication gave the same accuracies and epochs as before. Tuning was restarted from the beginning
    after 50 of 3510 tasks. The design did not change. Individual fits can still differ, because training
@@ -179,3 +179,9 @@ models on seed 2001. Only pass or fail was shown. The tests now use other seeds.
    measure this. The rule itself was not changed.
 4. *After all stages:* `verify` now repeats all 1170 main runs instead of 117, which the faster simulation
    allows. Every raw line now also contains the hyperparameters of its task.
+5. *After all stages:* the first 33 commits were initially pushed to the branch `research/v3` with a wrong date,
+   18 December 2026. The branch `research/v3-real-dates` has the same commits with their real times on
+   23 December 2026. Only dates and hashes changed, and the code revisions in
+   [environment.json](../results/study/environment.json) were updated to the new hashes. The protocol was
+   pushed together with the results. The order of the commits shows that it came first, but the push time
+   on GitHub does not prove it.
