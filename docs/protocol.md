@@ -150,8 +150,7 @@ the scale sweep, the linear-readout arms, the noise levels. The 30 seeds of the 
 kept.
 
 **Pilot.** One task per arm and stage on seed 9001 predicted 3.4 hours with six processes
-([pilot.json](../results/study/pilot.json)), so nothing was reduced. Embeddings that are not trained are
-since evaluated once per fit instead of once per epoch, which only saves time.
+([pilot.json](../results/study/pilot.json)), so nothing was reduced.
 
 ## 9. Limits known in advance
 
@@ -166,3 +165,8 @@ since evaluated once per fit instead of once per epoch, which only saves time.
 
 1. *While tuning was running, before any main run:* the eight exploratory comparisons were listed in the
    design file, so that they cannot be picked by their results.
+2. *Before any main run:* the VQC was simulated gate by gate for every batch, which made tuning take about
+   three hours. The trained layers are now applied as one matrix to encoded states that are computed once
+   per fit. Outputs and gradients agree with PennyLane to 10⁻⁵ (tested), and the twelve VQC runs of the
+   replication gave the same accuracies and epochs as before. Tuning was restarted from the beginning
+   after 38 of 3510 tasks. The design did not change.
