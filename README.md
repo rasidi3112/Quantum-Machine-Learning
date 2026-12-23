@@ -14,54 +14,56 @@
 
 ## Overview
 
-This repository benchmarks two approaches to quantum machine learning on small binary
-classification tasks, over several random seeds and against a classical baseline:
+This repository benchmarks two quantum machine learning models on small binary classification tasks, against
+classical models with the same tuning budget:
 
-- **Hybrid Variational Quantum Classifier (VQC):** a trainable quantum circuit followed by a small
-  neural network, optimized end to end.
-- **Quantum Kernel Support Vector Machine (QSVM):** a classical SVM on a kernel computed from
-  quantum states, with a fixed or an adaptive feature map.
+- **Hybrid Variational Quantum Classifier (VQC):** a trainable quantum circuit and a small neural network.
+- **Quantum Kernel Support Vector Machine (QSVM):** an SVM on a kernel computed from quantum states.
 
-It is the companion code of the paper *Reproducible Benchmarks Reveal Instability of Quantum Kernel
-Methods versus Stability of Hybrid Variational Classifiers on NISQ Simulators*
-([Zenodo](https://doi.org/10.5281/zenodo.17644225)). All circuits are simulated without hardware
-noise.
+It is the companion code of *Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus Stability
+of Hybrid Variational Classifiers on NISQ Simulators* ([Zenodo](https://doi.org/10.5281/zenodo.17644225)).
 
 > [!IMPORTANT]
-> **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a
-> bug in release 1.0.0 that made every kernel entry equal to 1/16. With the bug fixed, the
-> fixed ZZFeatureMap still performs near chance on this protocol, but other quantum kernels do not,
-> and they score higher than the VQC. Details are in
-> [docs/paper_alignment.md](docs/paper_alignment.md).
+> **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a bug in
+> release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ kernel still fails on this
+> pipeline, because its features are far too large for the circuit. With a tuned feature scale it matches the
+> VQC or exceeds it on moons and circles and varies less between seeds, so the paper's conclusion that
+> quantum kernels are the unstable model does not hold. See [docs/paper_alignment.md](docs/paper_alignment.md).
 
 ---
 
 ## Results
 
-Moons dataset, 300 samples, noise 0.25, seeds 1001–1006. Values are mean ± sample standard
-deviation of test accuracy.
+Test accuracy in percent, mean ± standard deviation over 30 new seeds. Every model had 30 tuning
+candidates on separate seeds, and the [protocol](docs/protocol.md) was fixed before these runs.
 
-| Model | Paper protocol | v1 repository settings |
-|---|---|---|
-| Hybrid VQC | 69.4% ± 8.8% | 76.1% ± 9.0% |
-| QSVM, ZZFeatureMap | 51.9% ± 6.9% | not run |
-| QSVM, angle encoding | 79.2% ± 7.3% | 80.0% ± 6.3% |
-| QSVM, adaptive ZZ | 83.1% ± 3.2% | 85.0% ± 5.2% |
-| Classical RBF-SVM | 85.6% ± 4.0% | 85.8% ± 4.3% |
+<!--t:summary-->
+| Model | Moons | Circles | Breast cancer |
+|---|---|---|---|
+| QSVM, fixed ZZ | 58.5 ± 1.9 | 63.7 ± 2.1 | 62.6 ± 0.6 |
+| QSVM, tuned ZZ | 91.5 ± 1.3 | 82.1 ± 0.9 | 93.8 ± 2.7 |
+| QSVM, adaptive ZZ | 90.0 ± 1.9 | 81.9 ± 0.9 | 90.8 ± 3.5 |
+| QSVM, tuned angle | 92.5 ± 1.0 | 81.9 ± 1.1 | 94.1 ± 2.2 |
+| Hybrid VQC | 90.6 ± 2.7 | 80.6 ± 1.5 | 92.8 ± 2.4 |
+| RBF-SVM | 92.7 ± 0.8 | 82.3 ± 1.0 | 93.2 ± 2.6 |
+| MLP | 92.8 ± 1.8 | 81.8 ± 1.8 | 94.8 ± 2.6 |
+| Logistic regression | 86.2 ± 0.7 | 66.6 ± 3.7 | 95.3 ± 1.9 |
+<!--/t-->
 
 <p align="center">
-  <img src="results/paper_protocol/benchmark.png" alt="Test accuracy, F1-score and ROC-AUC of five models over six seeds" width="850">
+  <img src="paper/figures/primary_comparisons.png" alt="Six planned accuracy differences on three datasets" width="850">
 </p>
 
-- No quantum model has a higher mean accuracy than the classical SVM.
-- The ZZFeatureMap fails because of feature scale, not because quantum kernels are unstable in
-  general. Learning one bandwidth per qubit raises its accuracy from 51.9% to 83.1%.
-- The VQC is sensitive to its hyperparameters and to the seed.
-- Six seeds and 60 test samples per seed are a small basis. One test sample is worth 1.7 percentage
-  points.
+- **The ZZFeatureMap fails because of the feature scale**, to which it is unusually sensitive. Tuning the scale
+  adds <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
+- **No quantum model is significantly better than the RBF-SVM.** The VQC is worse on moons and circles.
+- **Training the circuit helps on moons** (<!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over a frozen random circuit) but not
+  measurably on circles. A classical layer of the same size does as well on both.
+- **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
+  <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles.
+- breast_cancer decides little: its splits share samples, so only large differences are detectable.
 
-Full tables: [paper protocol](results/paper_protocol/RESULTS.md),
-[v1 repository settings](results/v1_repository/RESULTS.md).
+Noise, diagnostics, negative results and limitations are in [paper/findings.md](paper/findings.md).
 
 ---
 
@@ -73,9 +75,8 @@ Full tables: [paper protocol](results/paper_protocol/RESULTS.md),
 
 ### Data
 
-The data is split 70/10/20 with stratification. Features are standardized, expanded to
-degree-3 polynomials and reduced by PCA to one feature per qubit. All preprocessing is fitted on the
-training split only.
+Features are standardized, expanded to degree-3 polynomials and reduced by PCA to one feature per qubit, all
+fitted on the training split. One *feature scale* then multiplies all of them. It is tuned for every model.
 
 ### Hybrid Variational Quantum Classifier (VQC)
 
@@ -84,9 +85,9 @@ training split only.
 </p>
 
 - **Encoding:** RZ, RY and RX rotations on each of 4 qubits, repeated twice.
-- **Ansatz:** 3 hardware-efficient layers of trainable rotations and CNOT rings.
+- **Ansatz:** 3 layers of trainable rotations and CNOT rings, 36 parameters.
 - **Readout:** ⟨Z⟩ of every qubit, then a 4–64–1 network with ReLU.
-- **Training:** Adam, learning rate 0.001, up to 100 epochs, early stopping with patience 10.
+- **Ablations:** a frozen random circuit, a classical layer with 36 parameters, or no layer (`mlp`).
 
 ### Quantum Kernel Support Vector Machine (QSVM)
 
@@ -94,29 +95,18 @@ training split only.
   <img src="assets/images/qsvm_concept.png" alt="QSVM concept" width="400">
 </p>
 
-The kernel is the fidelity K(x, y) = |⟨φ(x)|φ(y)⟩|², passed to an SVM with C = 1.
-
-| `--model` | Feature map |
-|---|---|
-| `kernel` | ZZFeatureMap with 2 layers, tested against Qiskit's implementation |
-| `kernel-angle` | One RY rotation per feature, the map the v1 code effectively used |
-| `kernel-adaptive` | ZZFeatureMap with one trainable bandwidth per qubit |
-
-The adaptive kernel implements the "adaptive quantum feature maps" proposed as future work in the
-paper. It maximizes centered kernel-target alignment on the training data.
+The kernel is the fidelity K(x, y) = |⟨φ(x)|φ(y)⟩|², passed to an SVM. `kernel` uses the ZZFeatureMap with 2
+layers, `kernel-angle` one RY rotation per feature, and `kernel-adaptive` the ZZFeatureMap with one trained
+bandwidth per qubit.
 
 ### Workflow
 
 <p align="center">
   <img src="assets/images/qml_training_workflow.png" alt="Training workflow" width="600">
-</p>
-
-<p align="center">
   <img src="assets/images/vqc_vs_qsvm_comparison.png" alt="VQC vs QSVM" width="600">
 </p>
 
-The comparison drawing shows the SiLU readout of release 1.0.0; the default is now ReLU, as in the
-paper.
+The second drawing shows the SiLU readout of release 1.0.0; the default is ReLU, as in the paper.
 
 ---
 
@@ -132,45 +122,36 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e .
 ```
 
-To install the exact versions behind the reported results (Python 3.12 or newer), run
-`pip install -r requirements.txt` before `pip install -e .`.
+For the exact versions used (Python 3.12+), run `pip install -r requirements.txt` first.
 
 ### 2. Train and evaluate one model
 
 ```bash
-python -m qml_app.main train    --model vqc --config config/default.yaml --seed 1001
-python -m qml_app.main evaluate --model vqc --config config/default.yaml --seed 1001
+python -m qml_app.main train    --model vqc --seed 1001
+python -m qml_app.main evaluate --model vqc --seed 1001
 ```
 
-`--model` accepts `vqc`, `kernel`, `kernel-angle`, `kernel-adaptive` and `svm`.
+`--model` accepts `vqc`, `vqc-frozen`, `vqc-classical`, `mlp`, `kernel`, `kernel-angle`, `kernel-adaptive`, `svm`
+and `logreg`. All options are described in [docs/configuration.md](docs/configuration.md).
 
-### 3. Reproduce the benchmark
+### 3. Rebuild the tables and figures
 
 ```bash
+python -m qml_app.main report
+```
+
+This uses the raw results in `results/study/raw/` and also fills in every number on this page.
+
+### 4. Repeat the study
+
+```bash
+python -m qml_app.main study tune          # then: main, robustness, kernels, verify
 python -m qml_app.main benchmark --output results/paper_protocol
-python -m qml_app.main benchmark --config config/v1_repository.yaml --output results/v1_repository
 ```
 
-Each command took about two minutes on a 2-core CPU. Repeating it on the same machine and library
-versions gives identical metrics; other platforms can differ slightly.
-
-### 4. Other scripts
-
-```bash
-python scripts/demonstrate_v1_kernel_bug.py
-python scripts/export_vqc_weights.py artifacts/vqc/seed_1001/vqc_weights.pt
-```
-
-### Artifacts
-
-Each run is saved in `artifacts/<model>/seed_<seed>/` with its configuration, trained model,
-metrics, predictions, and a figure with the ROC curve and confusion matrix.
-
-### Configuration
-
-All options are described in [docs/configuration.md](docs/configuration.md). Simulation runs on the
-CPU, or on CUDA when available. Apple's MPS backend lacks the double-precision complex numbers the
-simulator needs, so `device: mps` falls back to the CPU.
+Interrupted stages resume. Together they took <!--n:environment/hours-->1.2<!--/n--> hours with six
+processes on an Apple M1. `benchmark` repeats the protocol of the paper on its six seeds. `scripts/` shows the
+v1 bug, recomputes the kernel results without this package, and exports VQC weights.
 
 ---
 
@@ -178,25 +159,11 @@ simulator needs, so `device: mps` falls back to the CPU.
 
 ```plaintext
 Quantum-Machine-Learning/
-├─ config/
-│  ├─ default.yaml            # protocol of the paper
-│  └─ v1_repository.yaml      # settings of release 1.0.0
-├─ docs/
-│  ├─ configuration.md
-│  └─ paper_alignment.md      # paper vs. code, and the correction
-├─ qml_app/
-│  ├─ main.py                 # command-line interface
-│  ├─ config.py               # validated configuration
-│  ├─ data.py                 # datasets, splits, preprocessing
-│  ├─ qnn_layers.py           # quantum circuits
-│  ├─ kernels.py              # fidelity kernels, alignment, diagnostics
-│  ├─ models.py               # VQC, QSVM, classical SVM
-│  ├─ training.py             # VQC training loop
-│  ├─ evaluation.py           # metrics, statistics, figures
-│  ├─ experiment.py           # one seeded run
-│  ├─ benchmark.py            # multi-seed benchmark and report
-│  └─ utils/
-├─ results/                   # benchmark reports
+├─ config/        # default.yaml (paper), v1_repository.yaml, study.yaml (design of the study)
+├─ docs/          # protocol, configuration, correction of the paper
+├─ paper/         # findings, methods, related work, tables, figures
+├─ qml_app/       # package: data, circuits, kernels, models, study, report
+├─ results/       # raw results of the study and of the replication
 ├─ scripts/
 └─ tests/
 ```
