@@ -9,18 +9,21 @@ authors:
     affiliation: "Independent Researcher"
     orcid: "https://orcid.org/0009-0007-3045-9559"
 abstract: >-
-  A reproducible multi-seed benchmark of a hybrid variational quantum classifier,
-  fidelity quantum kernel SVMs and a classical RBF-SVM on small binary
-  classification tasks, built on PennyLane, PyTorch and scikit-learn.
+  A benchmark of a hybrid variational quantum classifier, fidelity quantum kernel
+  SVMs and classical models on small binary classification tasks. The protocol was
+  fixed before the main runs. It covers equal tuning budgets, ablations, shot and
+  gate noise, and kernel diagnostics. Built on PennyLane, PyTorch and scikit-learn.
 keywords:
   - quantum machine learning
   - variational quantum classifier
   - quantum kernel
   - support vector machine
+  - kernel bandwidth
+  - ablation study
   - reproducibility
 license: MIT
 repository-code: "https://github.com/rasidi3112/Quantum-Machine-Learning"
-version: "2.0.0"
+version: "3.0.0"
 preferred-citation:
   type: article
   authors:

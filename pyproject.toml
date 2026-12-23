@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qml-app"
-version = "2.0.0"
-description = "Reproducible benchmark of a hybrid VQC against a quantum kernel SVM"
+version = "3.0.0"
+description = "Benchmark of a hybrid VQC, quantum kernel SVMs and classical models"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

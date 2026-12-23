@@ -1,5 +1,43 @@
 # Changelog
 
+## 3.0.0
+
+A study with 30 new seeds, three datasets and a protocol committed before the main runs
+([docs/protocol.md](docs/protocol.md)). Results are in [paper/findings.md](paper/findings.md).
+
+### Fixed
+
+- **Adaptive kernel.** Its bandwidth search started from absolute values and stalled on data with large
+  features, such as breast_cancer. It now starts relative to the size of the features.
+- **Finite shots.** Training and prediction kernels were sampled from the same random stream, which
+  correlated their noise.
+- **ROC-AUC of the VQC.** Probabilities in single precision rounded to exactly 1 and tied. Scores are now
+  logits.
+- **Permutation test.** It enumerated all sign patterns, which is impossible for 30 seeds.
+
+### Added
+
+- `study` command with resumable stages, and `report`, which rebuilds all tables, figures and numbers in the
+  documents from the raw results.
+- Feature scale as a setting of every model, extra test samples, and separate tuning and evaluation rows for
+  breast_cancer.
+- Ablations of the VQC (frozen circuit, classical layer, linear readout), an MLP and logistic regression.
+- Depolarizing noise with density matrices, and kernel diagnostics that need no trained SVM.
+- Nadeau–Bengio corrected t-test, Holm correction and equivalence tests.
+- Literature review with verified references, and material for a revised paper in `paper/`.
+
+### Changed
+
+- The trained circuit layers are applied as one matrix, about ten times faster than gate by gate and tested
+  against PennyLane.
+- `model.kernel_regularization` is now `model.regularization`. `data.feature_scale` replaces
+  `model.kernel_bandwidth`.
+- Runs save `metrics.json`, `diagnostics.png` and `weights.pt` or `model.pkl` for every model.
+
+### Removed
+
+- Training the VQC with finite shots. Trained circuits are evaluated under shots and noise instead.
+
 ## 2.0.0
 
 ### Fixed
