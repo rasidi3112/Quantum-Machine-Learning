@@ -1,14 +1,16 @@
-"""Recompute the kernel runs and primary tests of the study without importing ``qml_app``.
+"""Recompute the kernel runs and primary tests of a study without importing ``qml_app``.
 
 States come from diagonal phase matrices instead of circuits, and the statistics from their
-formulas. The result is written to results/study/independent_check.json.
+formulas. The result is written to independent_check.json in the result directory.
 
-Usage: python scripts/recompute_independently.py
+Usage: python scripts/recompute_independently.py [results/study | results/confirmation]
 """
 
 from __future__ import annotations
 
 import json
+import sys
+from collections.abc import Sequence
 from functools import reduce
 from itertools import combinations, product
 from pathlib import Path
@@ -22,9 +24,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import PolynomialFeatures, StandardScaler
 from sklearn.svm import SVC
 
-RESULTS = Path("results/study")
 DATASETS = ("moons", "circles", "breast_cancer")
-SEEDS = range(2001, 2031)
+KERNELS = ("zz-fixed", "zz-tuned", "angle", "rbf")
 PRIMARY = (
     ("zz-tuned", "zz-fixed"),
     ("zz-tuned", "rbf"),
@@ -83,17 +84,20 @@ def kernel(name: str, a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.abs(states(a) @ states(b).conj().T) ** 2
 
 
-def main() -> None:
+def recompute(results: Path, seeds: Sequence[int] | None = None) -> dict:
+    """Compare recomputed with recorded accuracies; ``seeds`` limits the kernel runs."""
     recorded = {}
-    for line in (RESULTS / "raw" / "main.jsonl").read_text().splitlines():
+    for line in (results / "raw" / "main.jsonl").read_text().splitlines():
         task = json.loads(line)
-        recorded[tuple(task["key"].values())] = task["rows"][0]["accuracy"]
-    tuned = yaml.safe_load((RESULTS / "tuned.yaml").read_text())
+        key = task["key"]
+        recorded[key["dataset"], key["arm"], key["seed"]] = task["rows"][0]["accuracy"]
+    tuned = yaml.safe_load((results / "tuned.yaml").read_text())
+    all_seeds = sorted({seed for _, _, seed in recorded})
 
     differences = []
-    for dataset, seed in product(DATASETS, SEEDS):
+    for dataset, seed in product(DATASETS, seeds or all_seeds):
         x_train, y_train, x_score, y_score = load(dataset, seed)
-        for arm in ("zz-fixed", "zz-tuned", "angle", "rbf"):
+        for arm in (arm for arm in KERNELS if arm in tuned[dataset]):
             params = tuned[dataset][arm]
             scale = params.get("data.feature_scale")
             factor = 1.0 if scale is None else scale / np.sqrt((x_train**2).mean())
@@ -105,7 +109,7 @@ def main() -> None:
 
     tests = []
     for (a, b), dataset in product(PRIMARY, DATASETS):
-        d = np.array([recorded[dataset, a, s] - recorded[dataset, b, s] for s in SEEDS])
+        d = np.array([recorded[dataset, a, s] - recorded[dataset, b, s] for s in all_seeds])
         overlap = 80 / 278 if dataset == "breast_cancer" else 0
         error = np.sqrt((1 / len(d) + overlap) * d.var(ddof=1))
         p_value = 2 * stats.t.sf(abs(d.mean() / error), len(d) - 1)
@@ -116,15 +120,16 @@ def main() -> None:
         adjusted = max(adjusted, min(1.0, (len(tests) - rank) * test["p_value"]))
         test["p_holm"] = adjusted
 
-    check = {
+    return {
         "kernel_runs": len(differences),
         "identical_accuracy": int(np.sum(np.array(differences) < 1e-12)),
         "largest_absolute_difference": round(float(max(differences)), 6),
         "primary_tests": tests,
     }
-    (RESULTS / "independent_check.json").write_text(json.dumps(check, indent=2) + "\n")
-    print({key: value for key, value in check.items() if key != "primary_tests"})
 
 
 if __name__ == "__main__":
-    main()
+    folder = Path(sys.argv[1] if len(sys.argv) > 1 else "results/study")
+    check = recompute(folder)
+    (folder / "independent_check.json").write_text(json.dumps(check, indent=2) + "\n")
+    print({key: value for key, value in check.items() if key != "primary_tests"})
