@@ -321,6 +321,14 @@ def _markdown(table: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
+def _latex(table: pd.DataFrame) -> str:
+    """Booktabs table in plain ASCII, so that it compiles with every LaTeX engine."""
+    text = table.to_latex(index=False, escape=True)
+    for symbol, command in {"−": "$-$", "±": r"$\pm$", "<": "$<$"}.items():
+        text = text.replace(symbol, command)
+    return re.sub(r"(?<= )-(?=\d)", "$-$", text)
+
+
 def _accuracy_overview(table: pd.DataFrame, study: Study, arms: Iterable[str]) -> pd.DataFrame:
     """One row per arm, one column per dataset."""
     cells = table.set_index(["arm", "dataset"])
@@ -349,6 +357,18 @@ def _comparison_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
     if "verdict" in table:
         columns |= {"Result": table["verdict"].replace(labels, regex=True)}
     return pd.DataFrame(columns)
+
+
+def _tuning_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "Dataset": table["dataset"].map(figures.DATASETS),
+            "Model": table["arm"].map({name: arm.label for name, arm in study.arms.items()}),
+            "Selected": table["hyperparameters"],
+            "Tuning accuracy": table["accuracy"].map("{:.1%}".format),
+            "At grid edge": table["at_grid_edge"],
+        }
+    )
 
 
 def _robustness_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
@@ -498,13 +518,13 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "primary": _comparison_overview(tables["primary_comparisons"], study),
         "exploratory": _comparison_overview(tables["exploratory_comparisons"], study),
         "robustness": _robustness_overview(tables["robustness"], study),
+        "tuning": _tuning_overview(tables["tuned_hyperparameters"], study),
     }
     (paper / "tables").mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
         table.to_csv(paper / "tables" / f"{name}.csv", index=False, float_format="%.6g")
-    for name, table in (overviews | {"tuning": tables["tuned_hyperparameters"]}).items():
-        latex = table.to_latex(index=False, escape=True, float_format="%.3f")
-        (paper / "tables" / f"{name}.tex").write_text(latex, encoding="utf-8")
+    for name, table in overviews.items():
+        (paper / "tables" / f"{name}.tex").write_text(_latex(table), encoding="utf-8")
 
     bayes = {
         name: bayes_accuracy(study.config(name, "rbf", {}, "all").data)
@@ -515,6 +535,11 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
 
     numbers = collect_numbers(tables)
     numbers |= {f"bayes/{name}": f"{100 * value:.1f}%" for name, value in bayes.items()}
+    tuned = yaml.safe_load((output / "tuned.yaml").read_text(encoding="utf-8"))
+    for dataset, arms in tuned.items():
+        for arm, params in arms.items():
+            for name, value in params.items():
+                numbers[f"tuned/{dataset}/{arm}/{name.split('.')[1]}"] = f"{value:,g}"
     environment = json.loads((output / "environment.json").read_text(encoding="utf-8"))
     hours = sum(stage["minutes"] for stage in environment.values()) / 60
     numbers["environment/hours"] = f"{hours:.1f}"
@@ -527,10 +552,7 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
     numbers["independent/runs"] = str(check["kernel_runs"])
     numbers["independent/identical"] = str(check["identical_accuracy"])
     write_json(numbers, output / "numbers.json")
-    tuning = tables["tuned_hyperparameters"].assign(
-        accuracy=lambda t: t["accuracy"].map("{:.1%}".format)
-    )
-    markdown = {name: _markdown(table) for name, table in (overviews | {"tuning": tuning}).items()}
+    markdown = {name: _markdown(table) for name, table in overviews.items()}
     for path in (root / name for name in DOCUMENTS if (root / name).exists()):
         text = path.read_text(encoding="utf-8")
         path.write_text(refresh_document(text, numbers, markdown), encoding="utf-8")

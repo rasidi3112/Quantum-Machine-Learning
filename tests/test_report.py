@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from dataclasses import replace
 from itertools import product
 from pathlib import Path
@@ -12,10 +13,18 @@ import pandas as pd
 import pytest
 import yaml
 
-from qml_app.report import Results, build_report, primary_table, refresh_document, robustness_table
+from qml_app.report import (
+    DOCUMENTS,
+    Results,
+    build_report,
+    primary_table,
+    refresh_document,
+    robustness_table,
+)
 from qml_app.study import Study, load_study
 
-DESIGN = Path(__file__).parents[1] / "config" / "study.yaml"
+ROOT = Path(__file__).parents[1]
+DESIGN = ROOT / "config" / "study.yaml"
 
 
 def write_random_results(study: Study, output: Path) -> None:
@@ -134,6 +143,24 @@ def test_report_writes_everything_and_fills_documents(results, tmp_path):
     text = (tmp_path / "README.md").read_text()
     assert f"-->{numbers['main/moons/vqc/accuracy']}<!--" in text
     assert "| Hybrid VQC |" in text and "old" not in text
+
+
+def test_latex_tables_are_plain_ascii(results, tmp_path):
+    build_report(results.study, results.path, tmp_path / "paper", root=tmp_path)
+    tables = list((tmp_path / "paper" / "tables").glob("*.tex"))
+    assert len(tables) == 6
+    assert all(path.read_text().isascii() for path in tables)
+
+
+def test_committed_documents_match_the_raw_results(tmp_path):
+    """Every number and table in the documents must follow from the files in results/."""
+    for name in DOCUMENTS:
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        shutil.copy(ROOT / name, tmp_path / name)
+    shutil.copytree(ROOT / "results", tmp_path / "results")
+    build_report(load_study(DESIGN), tmp_path / "results/study", tmp_path / "paper", tmp_path)
+    for name in DOCUMENTS:
+        assert (tmp_path / name).read_text() == (ROOT / name).read_text(), name
 
 
 def test_unknown_number_is_an_error():
