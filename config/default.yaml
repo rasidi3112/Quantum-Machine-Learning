@@ -1,5 +1,5 @@
-# Protocol of the paper (Section 3), https://doi.org/10.5281/zenodo.17644225
-# Lines marked [*] are not stated in the paper; see docs/paper_alignment.md.
+# Protocol of version 3 of the paper (Section 3), https://doi.org/10.5281/zenodo.17644225
+# Lines marked [*] are not stated there; see docs/paper_alignment.md.
 
 data:
   dataset: moons                 # moons | circles | breast_cancer
