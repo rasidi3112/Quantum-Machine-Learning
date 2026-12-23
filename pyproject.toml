@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qml-app"
+version = "2.0.0"
+description = "Reproducible benchmark of a hybrid VQC against a quantum kernel SVM"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Ahmad Rasidi", email = "rasidi.basit@gmail.com" }]
+dependencies = [
+    "joblib>=1.5",
+    "matplotlib>=3.10",
+    "numpy>=2.3",
+    "pandas>=2.3",
+    "pennylane>=0.45",
+    "pyyaml>=6.0",
+    "rich>=14.2",
+    "scikit-learn>=1.7",
+    "scipy>=1.16",
+    "torch>=2.9",
+    "typer>=0.19",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "qiskit>=2.1", "ruff>=0.9"]
+
+[project.scripts]
+qml-app = "qml_app.main:app"
+
+[project.urls]
+Repository = "https://github.com/rasidi3112/Quantum-Machine-Learning"
+Paper = "https://doi.org/10.5281/zenodo.17644225"
+
+[tool.setuptools.packages.find]
+include = ["qml_app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF002", "E402"]

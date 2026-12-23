@@ -1,0 +1,26 @@
+# Settings of repository release 1.0.0, whose VQC accuracy agrees with the paper's tables,
+# combined with the corrected kernel. Differences from default.yaml only.
+
+data:
+  val_size: 0.15
+
+model:
+  vqc_encoding: ising
+  hidden_dim: 48
+  activation: silu
+  kernel_type: angle  # the feature map the v1 code actually implemented
+
+training:
+  epochs: 40
+  optimizer: adamw
+  learning_rate: 0.004
+  weight_decay: 0.0008
+  patience: 8
+  checkpoint_metric: val_loss
+  lr_scheduler: plateau
+
+evaluation:
+  save_path: artifacts/v1_repository
+
+benchmark:
+  models: [vqc, kernel, kernel-adaptive, svm]

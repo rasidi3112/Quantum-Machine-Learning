@@ -1,0 +1,53 @@
+data:
+  dataset: moons
+  n_samples: 300
+  noise: 0.25
+  test_size: 0.2
+  val_size: 0.1
+  random_state: null
+  feature_scaler: standard
+  feature_expansion: polynomial
+  expansion_degree: 3
+  n_qubits: 4
+model:
+  shots: null
+  feature_layers: 2
+  vqc_encoding: rotation
+  variational_layers: 3
+  hidden_dim: 64
+  activation: relu
+  dropout: 0.15
+  kernel_type: zz
+  kernel_bandwidth: 1.0
+  kernel_regularization: 1.0
+  alignment_steps: 100
+  alignment_learning_rate: 0.05
+training:
+  epochs: 100
+  batch_size: 16
+  optimizer: adam
+  learning_rate: 0.001
+  weight_decay: 0.0
+  gradient_clip: 1.0
+  patience: 10
+  min_delta: 0.001
+  checkpoint_metric: val_accuracy
+  lr_scheduler: none
+  device: auto
+  log_interval: 10
+evaluation:
+  save_path: artifacts
+benchmark:
+  seeds:
+  - 1001
+  - 1002
+  - 1003
+  - 1004
+  - 1005
+  - 1006
+  models:
+  - vqc
+  - kernel
+  - kernel-angle
+  - kernel-adaptive
+  - svm

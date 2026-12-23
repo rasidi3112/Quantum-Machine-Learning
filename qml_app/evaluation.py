@@ -1,109 +1,167 @@
+"""Test-set metrics, diagnostic figures and multi-seed statistics."""
+
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from itertools import product
 from pathlib import Path
-from typing import Dict
 
-import matplotlib.pyplot as plt # type: ignore
-import numpy as np # type: ignore
-import seaborn as sns # type: ignore
-import torch # type: ignore
-from sklearn.metrics import ( # type: ignore
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from scipy import stats
+from sklearn.metrics import (
     accuracy_score,
-    classification_report,
     confusion_matrix,
     f1_score,
     roc_auc_score,
     roc_curve,
 )
 
-from qml_app.models import HybridVariationalClassifier, QuantumKernelClassifier
-from qml_app.utils.logging_utils import init_logger # type: ignore
+METRICS = {"accuracy": "Accuracy", "f1": "F1-score", "roc_auc": "ROC-AUC"}
+
+_BLUE, _INK, _MUTED, _GRID = "#2a78d6", "#1f2328", "#6b7280", "#e5e7eb"
 
 
-def evaluate_vqc(
-    model: HybridVariationalClassifier,
-    dataloader,
-    device: torch.device,
-    artifacts_dir: Path,
-) -> Dict[str, float]:
-    logger = init_logger()
-    model.eval()
-    model.to(device)
-
-    all_targets = []
-    all_probs = []
-
-    with torch.no_grad():
-        for features, targets in dataloader:
-            features = features.to(device)
-            probs = model.predict_proba(features).cpu().numpy()
-            all_probs.append(probs)
-            all_targets.append(targets.numpy())
-
-    y_true = np.concatenate(all_targets).astype(int)
-    y_prob = np.concatenate(all_probs).reshape(-1)
-    y_pred = (y_prob >= 0.5).astype(int)
-
-    metrics = _compute_metrics(y_true, y_pred, y_prob)
-    _store_metrics(metrics, artifacts_dir / "vqc_metrics.json")
-    _plot_curves(y_true, y_prob, artifacts_dir, prefix="vqc")
-    logger.info(f"Evaluasi VQC: {metrics}")
-    return metrics
-
-
-def evaluate_kernel(
-    model: QuantumKernelClassifier,
-    test_features: np.ndarray,
-    test_labels: np.ndarray,
-    artifacts_dir: Path,
-) -> Dict[str, float]:
-    logger = init_logger()
-    probs = model.predict_proba(test_features)[:, 1]
-    preds = (probs >= 0.5).astype(int)
-
-    metrics = _compute_metrics(test_labels.astype(int), preds, probs)
-    _store_metrics(metrics, artifacts_dir / "kernel_metrics.json")
-    _plot_curves(test_labels, probs, artifacts_dir, prefix="kernel")
-    logger.info(f"Evaluasi Kernel QML: {metrics}")
-    return metrics
-
-
-def _compute_metrics(y_true, y_pred, y_prob) -> Dict[str, float]:
+def compute_metrics(y_true: np.ndarray, scores: np.ndarray, threshold: float) -> dict[str, float]:
+    """Accuracy, F1 (positive class 1) and ROC-AUC from continuous scores."""
+    y_pred = (scores >= threshold).astype(int)
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
-        "f1": float(f1_score(y_true, y_pred)),
-        "roc_auc": float(roc_auc_score(y_true, y_prob)),
+        "f1": float(f1_score(y_true, y_pred, zero_division=0)),
+        "roc_auc": float(roc_auc_score(y_true, scores)),
     }
 
 
-def _store_metrics(metrics: Dict[str, float], path: Path) -> None:
+def write_json(payload: object, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fp:
-        json.dump(metrics, fp, indent=2)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
-def _plot_curves(y_true, y_prob, artifacts_dir: Path, prefix: str) -> None:
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
+def _style(ax: plt.Axes) -> None:
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.spines[["left", "bottom"]].set_color(_GRID)
+    ax.tick_params(colors=_MUTED, length=0)
+    ax.title.set_color(_INK)
 
-    fpr, tpr, _ = roc_curve(y_true, y_prob)
-    plt.figure(figsize=(6, 6))
-    plt.plot(fpr, tpr, label=f"{prefix.upper()} ROC")
-    plt.plot([0, 1], [0, 1], linestyle="--", color="grey")
-    plt.xlabel("False Positive Rate")
-    plt.ylabel("True Positive Rate")
-    plt.title(f"ROC Curve ({prefix.upper()})")
-    plt.legend()
-    plt.tight_layout()
-    plt.savefig(artifacts_dir / f"{prefix}_roc_curve.png", dpi=200)
-    plt.close()
 
-    cm = confusion_matrix(y_true, (y_prob >= 0.5).astype(int))
-    plt.figure(figsize=(5, 4))
-    sns.heatmap(cm, annot=True, fmt="d", cmap="Blues", cbar=False)
-    plt.xlabel("Predicted")
-    plt.ylabel("Actual")
-    plt.title(f"Confusion Matrix ({prefix.upper()})")
-    plt.tight_layout()
-    plt.savefig(artifacts_dir / f"{prefix}_confusion_matrix.png", dpi=200)
-    plt.close()
+def plot_diagnostics(
+    y_true: np.ndarray, scores: np.ndarray, threshold: float, path: Path, title: str
+) -> None:
+    """Save the ROC curve and the confusion matrix of one run side by side."""
+    fig, (ax_roc, ax_cm) = plt.subplots(1, 2, figsize=(9, 4), layout="constrained")
+    fpr, tpr, _ = roc_curve(y_true, scores)
+    ax_roc.plot(fpr, tpr, color=_BLUE, linewidth=2)
+    ax_roc.plot([0, 1], [0, 1], color=_MUTED, linewidth=1, linestyle="--")
+    ax_roc.set(
+        xlabel="False positive rate",
+        ylabel="True positive rate",
+        title=f"ROC curve (AUC = {roc_auc_score(y_true, scores):.3f})",
+        aspect="equal",
+    )
+    _style(ax_roc)
+
+    matrix = confusion_matrix(y_true, scores >= threshold, labels=[0, 1])
+    ax_cm.imshow(matrix, cmap="Blues", vmin=0)
+    for (row, col), value in np.ndenumerate(matrix):
+        color = "white" if value > matrix.max() * 0.6 else _INK
+        ax_cm.text(col, row, str(value), ha="center", va="center", color=color, fontsize=14)
+    ax_cm.set(
+        xticks=[0, 1], yticks=[0, 1], xlabel="Predicted", ylabel="Actual", title="Confusion matrix"
+    )
+    _style(ax_cm)
+    fig.suptitle(title, color=_INK)
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def summarize(results: pd.DataFrame) -> pd.DataFrame:
+    """Mean, sample standard deviation and 95% t-interval per model and metric."""
+    rows = []
+    for model, group in results.groupby("model", sort=False):
+        for metric in METRICS:
+            values = group[metric].to_numpy()
+            n, mean = len(values), values.mean()
+            std = values.std(ddof=1) if n > 1 else float("nan")
+            half_width = stats.t.ppf(0.975, n - 1) * std / np.sqrt(n) if n > 1 else float("nan")
+            rows.append(
+                {
+                    "model": model,
+                    "metric": metric,
+                    "n": n,
+                    "mean": mean,
+                    "std": std,
+                    "ci95_low": mean - half_width,
+                    "ci95_high": mean + half_width,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def paired_permutation_pvalue(a: np.ndarray, b: np.ndarray) -> float:
+    """Exact two-sided sign-flip test for paired samples.
+
+    With six seeds the smallest attainable p-value is 2 / 2**6 = 0.031.
+    """
+    differences = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
+    observed = abs(differences.mean())
+    signs = np.array(list(product((-1, 1), repeat=len(differences))))
+    permuted = np.abs((signs * differences).mean(axis=1))
+    return float((permuted >= observed - 1e-12).mean())
+
+
+def compare_to_reference(results: pd.DataFrame, reference: str = "vqc") -> pd.DataFrame:
+    """Paired accuracy difference of every model to ``reference`` across seeds."""
+    table = results.pivot(index="seed", columns="model", values="accuracy")
+    if reference not in table:
+        return pd.DataFrame()
+    return pd.DataFrame(
+        [
+            {
+                "model": model,
+                "reference": reference,
+                "mean_accuracy_difference": (table[model] - table[reference]).mean(),
+                "p_value": paired_permutation_pvalue(table[model], table[reference]),
+            }
+            for model in results["model"].unique()
+            if model != reference
+        ]
+    )
+
+
+def plot_benchmark(results: pd.DataFrame, path: Path, labels: Mapping[str, str]) -> None:
+    """Box plots with one dot per seed for each metric."""
+    models = list(results["model"].unique())
+    fig, axes = plt.subplots(
+        1, len(METRICS), figsize=(12, 0.6 * len(models) + 1.4), sharey=True, layout="constrained"
+    )
+    for ax, (metric, title) in zip(axes, METRICS.items(), strict=True):
+        groups = [results.loc[results["model"] == m, metric].to_numpy() for m in models]
+        ax.boxplot(
+            groups,
+            orientation="horizontal",
+            widths=0.5,
+            showfliers=False,
+            patch_artist=True,
+            boxprops={"facecolor": "#dbe9fb", "edgecolor": _BLUE},
+            medianprops={"color": _INK, "linewidth": 2},
+            whiskerprops={"color": _BLUE},
+            capprops={"color": _BLUE},
+        )
+        for position, values in enumerate(groups, start=1):
+            offsets = np.linspace(-0.15, 0.15, len(values)) if len(values) > 1 else np.zeros(1)
+            ax.scatter(values, position + offsets, s=36, color=_BLUE, edgecolor="white", zorder=3)
+        ax.set_yticks(range(1, len(models) + 1), [labels.get(m, m) for m in models])
+        ax.set_title(title)
+        ax.grid(axis="x", color=_GRID)
+        ax.set_axisbelow(True)
+        _style(ax)
+    axes[0].invert_yaxis()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+    plt.close(fig)

@@ -1,0 +1,8 @@
+{
+  "python": "3.13.18",
+  "platform": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+  "numpy": "2.5.5",
+  "scikit-learn": "1.10.0",
+  "torch": "2.16.0",
+  "pennylane": "0.45.1"
+}
