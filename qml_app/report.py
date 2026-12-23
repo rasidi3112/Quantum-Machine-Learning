@@ -390,8 +390,13 @@ def refresh_document(text: str, numbers: Mapping[str, str], tables: Mapping[str,
 
 
 def replication_table(results: Path) -> pd.DataFrame:
-    """Accuracy on the six seeds of the old paper, for both sets of settings."""
-    rows = []
+    """Accuracy on the six seeds of the old paper: unchanged v1 code and both sets of settings."""
+    original = json.loads((results / "v1_original" / "results.json").read_text(encoding="utf-8"))
+    accuracy = mean_interval([run["accuracy"] for run in original["vqc"]])
+    rows = [
+        {"settings": "v1_original", "model": "vqc", "seeds": accuracy.n}
+        | {"accuracy_mean": accuracy.mean, "accuracy_std": accuracy.std}
+    ]
     for settings in ("paper_protocol", "v1_repository"):
         summary = pd.read_csv(results / settings / "summary.csv")
         for r in summary[summary["metric"] == "accuracy"].itertuples():

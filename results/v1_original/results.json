@@ -1,0 +1,70 @@
+{
+  "code": "release 1.0.0, commit 56728a6, unchanged",
+  "environment": {
+    "pennylane": "0.43.0",
+    "torch": "2.16.0",
+    "platform": "macOS arm64"
+  },
+  "procedure": "config/default.yaml of that commit; data.random_state and the global seed set to the run seed. The kernel was computed on 60 training samples of seed 1001 and evaluated on its 60 test samples.",
+  "vqc": [
+    {
+      "seed": 1001,
+      "accuracy": 0.7166666666666667,
+      "epochs": 40,
+      "best_val_loss": 0.35505,
+      "last_val_loss": 0.35505,
+      "final_model_val_loss": 0.35505
+    },
+    {
+      "seed": 1002,
+      "accuracy": 0.9,
+      "epochs": 26,
+      "best_val_loss": 0.26482,
+      "last_val_loss": 0.26837,
+      "final_model_val_loss": 0.26837
+    },
+    {
+      "seed": 1003,
+      "accuracy": 0.9,
+      "epochs": 35,
+      "best_val_loss": 0.4476,
+      "last_val_loss": 0.46373,
+      "final_model_val_loss": 0.46373
+    },
+    {
+      "seed": 1004,
+      "accuracy": 0.7666666666666667,
+      "epochs": 22,
+      "best_val_loss": 0.56118,
+      "last_val_loss": 0.59091,
+      "final_model_val_loss": 0.59091
+    },
+    {
+      "seed": 1005,
+      "accuracy": 0.7,
+      "epochs": 17,
+      "best_val_loss": 0.6265,
+      "last_val_loss": 0.64548,
+      "final_model_val_loss": 0.64548
+    },
+    {
+      "seed": 1006,
+      "accuracy": 0.8,
+      "epochs": 38,
+      "best_val_loss": 0.42049,
+      "last_val_loss": 0.42729,
+      "final_model_val_loss": 0.42729
+    }
+  ],
+  "kernel": {
+    "kernel_matrix_shape": [
+      16,
+      60,
+      60
+    ],
+    "averaged_entry_min": 0.0625,
+    "averaged_entry_max": 0.0625,
+    "test_predictions_of_class_1": 60,
+    "test_accuracy": 0.5
+  }
+}

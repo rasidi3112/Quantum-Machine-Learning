@@ -79,6 +79,9 @@ def write_random_results(study: Study, output: Path) -> None:
     first = {name: arm.candidates[0] for name, arm in study.arms.items()}
     (output / "tuned.yaml").write_text(yaml.safe_dump(dict.fromkeys(datasets, first)))
     (output / "environment.json").write_text(json.dumps({"tune": {"minutes": 90}}))
+    (output.parent / "v1_original").mkdir()
+    runs = {"vqc": [{"accuracy": 0.7}, {"accuracy": 0.9}]}
+    (output.parent / "v1_original" / "results.json").write_text(json.dumps(runs))
     for settings in ("paper_protocol", "v1_repository"):
         folder = output.parent / settings
         folder.mkdir()
