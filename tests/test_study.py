@@ -45,9 +45,8 @@ def study() -> Study:
 
 @pytest.fixture(scope="module")
 def tuned(study):
-    first = {name: arm.candidates[0] for name, arm in study.arms.items()}
-    first["vqc"] = first["vqc"] | {"training.epochs": 2}
-    return dict.fromkeys(study.datasets, first)
+    params = {name: arm.candidates[0] for name, arm in study.arms.items()}
+    return params | {"vqc": params["vqc"] | {"training.epochs": 2}}
 
 
 def test_design_is_consistent():
@@ -64,7 +63,8 @@ def test_tuning_and_main_runs_use_disjoint_breast_cancer_rows(study):
 
 
 def test_tuning_scores_every_fold_and_selection_takes_the_first_best(study):
-    rows = tuning_task(study, "moons", "rbf", candidate=6, seed=9001)
+    params = study.arms["rbf"].candidates[6]
+    rows = tuning_task(study, "moons", "rbf", candidate=6, seed=9001, params=params)
     assert [row["fold"] for row in rows] == list(range(5))
     assert all(0.5 < row["accuracy"] <= 1 for row in rows)
     scores = [0.7, 0.9, 0.9] + [0.1] * 27
@@ -78,7 +78,8 @@ def test_tuning_scores_every_fold_and_selection_takes_the_first_best(study):
 
 
 def test_main_run_is_reproducible(study, tuned):
-    first, second = (main_task(study, tuned, "breast_cancer", "zz-tuned", 1) for _ in range(2))
+    params = tuned["zz-tuned"]
+    first, second = (main_task(study, "breast_cancer", "zz-tuned", 1, params) for _ in range(2))
     for rows in (first, second):
         rows[0].pop("seconds")
     assert first == second
@@ -87,7 +88,7 @@ def test_main_run_is_reproducible(study, tuned):
 
 @pytest.mark.parametrize("arm", ["zz-tuned", "vqc"])
 def test_robustness_covers_the_design_and_starts_from_the_exact_model(study, tuned, arm):
-    rows = robustness_task(study, tuned, "moons", arm, 1)
+    rows = robustness_task(study, "moons", arm, 1, tuned[arm])
     assert [(r["noise"], r["shots"]) for r in rows] == [
         (0, None),
         (0, 64),
@@ -95,11 +96,11 @@ def test_robustness_covers_the_design_and_starts_from_the_exact_model(study, tun
         (0.01, 64),
     ]
     small = replace(study, datasets={"moons": {"data.extra_test_samples": 20}})
-    assert rows[0]["accuracy"] == main_task(small, tuned, "moons", arm, 1)[0]["accuracy"]
+    assert rows[0]["accuracy"] == main_task(small, "moons", arm, 1, tuned[arm])[0]["accuracy"]
 
 
 def test_kernel_analysis_flags_the_v1_kernel(study, tuned):
-    rows = pd.DataFrame(kernel_task(study, tuned, "moons", 1))
+    rows = pd.DataFrame(kernel_task(study, "moons", 1, tuned))
     known = rows[rows["analysis"] == "known"].set_index("arm")
     assert set(known.loc["v1-bug", "verdict"]) == {"constant"}
     assert set(known.loc["zz-fixed", "verdict"]) == {"near-identity"}
@@ -110,10 +111,12 @@ def _square(value: int) -> list[dict[str, int]]:
     return [{"square": value**2}]
 
 
-def test_interrupted_stage_resumes_without_repeating_tasks(tmp_path):
+def test_interrupted_stage_resumes_and_drops_outdated_tasks(tmp_path):
     path = tmp_path / "stage.jsonl"
     marker = {"key": {"value": 1}, "rows": [{"square": -1}]}
-    path.write_text(json.dumps(marker) + "\n" + '{"key": {"val')
+    outdated = {"key": {"value": 7}, "rows": [{"square": 49}]}
+    lines = [json.dumps(outdated), json.dumps(marker), '{"key": {"val']
+    path.write_text("\n".join(lines))
     run_tasks(_square, [{"value": v} for v in (0, 1, 2)], path, workers=1)
     assert load_rows(path).to_dict("list") == {"value": [0, 1, 2], "square": [0, -1, 4]}
 

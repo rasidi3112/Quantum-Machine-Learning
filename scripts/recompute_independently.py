@@ -119,7 +119,7 @@ def main() -> None:
     check = {
         "kernel_runs": len(differences),
         "identical_accuracy": int(np.sum(np.array(differences) < 1e-12)),
-        "largest_absolute_difference": round(max(differences), 6),
+        "largest_absolute_difference": round(float(max(differences)), 6),
         "primary_tests": tests,
     }
     (RESULTS / "independent_check.json").write_text(json.dumps(check, indent=2) + "\n")

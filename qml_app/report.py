@@ -36,6 +36,7 @@ DOCUMENTS = (
     "paper/methods.md",
     "paper/related_work.md",
 )
+_SUMMARY_ARMS = ("zz-fixed", "zz-tuned", "zz-adaptive", "angle", "vqc", "rbf", "mlp", "logreg")
 # Kernels whose failure is known by construction; all other diagnosed kernels were tuned.
 _KNOWN_KINDS = {"v1-bug": "constant", "zz-fixed": "near-identity"}
 _DIAGNOSTICS = (
@@ -134,7 +135,7 @@ def primary_table(results: Results) -> pd.DataFrame:
 
 def tuning_table(results: Results) -> pd.DataFrame:
     """Frozen hyperparameters, their tuning accuracy and values at the edge of a grid."""
-    accuracy = results.rows("tuning").groupby(["dataset", "arm", "candidate"])["accuracy"].mean()
+    accuracy = results.rows("tune").groupby(["dataset", "arm", "candidate"])["accuracy"].mean()
     tuned = yaml.safe_load((results.path / "tuned.yaml").read_text(encoding="utf-8"))
     rows = []
     for dataset, (name, arm) in product(results.study.datasets, results.study.arms.items()):
@@ -320,23 +321,23 @@ def _markdown(table: pd.DataFrame) -> str:
     return "\n".join(lines)
 
 
-def _accuracy_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
+def _accuracy_overview(table: pd.DataFrame, study: Study, arms: Iterable[str]) -> pd.DataFrame:
     """One row per arm, one column per dataset."""
-    cells = {
-        dataset: [
-            f"{100 * r.accuracy_mean:.1f} ± {100 * r.accuracy_std:.1f}"
-            for r in table[table["dataset"] == dataset].itertuples()
+    cells = table.set_index(["arm", "dataset"])
+    overview = {"Model": [study.arms[arm].label for arm in arms]}
+    for dataset, title in figures.DATASETS.items():
+        rows = [cells.loc[(arm, dataset)] for arm in arms]
+        overview[title] = [
+            f"{100 * row['accuracy_mean']:.1f} ± {100 * row['accuracy_std']:.1f}" for row in rows
         ]
-        for dataset in study.datasets
-    }
-    return pd.DataFrame({"Model": [arm.label for arm in study.arms.values()]} | cells)
+    return pd.DataFrame(overview)
 
 
 def _comparison_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
     labels = {name: arm.label for name, arm in study.arms.items()}
     columns = {
         "Comparison": [f"{labels[r.a]} − {labels[r.b]}" for r in table.itertuples()],
-        "Dataset": table["dataset"],
+        "Dataset": table["dataset"].map(figures.DATASETS),
         "Difference (pp)": table["difference"].map(_points),
         "95% CI": [f"{_points(r.low)} to {_points(r.high)}" for r in table.itertuples()],
         "d": table["effect_size"].map("{:+.2f}".format),
@@ -348,6 +349,24 @@ def _comparison_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
     if "verdict" in table:
         columns |= {"Result": table["verdict"].replace(labels, regex=True)}
     return pd.DataFrame(columns)
+
+
+def _robustness_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
+    """Mean accuracy in percent under selected conditions (gate noise, shots)."""
+    conditions = {
+        "Exact": (0.0, "exact"),
+        "1024 shots": (0.0, "1024"),
+        "128 shots": (0.0, "128"),
+        "Noise 0.1%": (0.001, "exact"),
+        "Noise 1%": (0.01, "exact"),
+        "Noise 1%, 1024 shots": (0.01, "1024"),
+    }
+    means = table.set_index(["dataset", "arm", "noise", "shots"])["accuracy_mean"]
+    return pd.DataFrame(
+        {"Dataset": figures.DATASETS[dataset], "Model": study.arms[arm].label}
+        | {name: f"{100 * means[(dataset, arm, *key)]:.1f}" for name, key in conditions.items()}
+        for dataset, arm in product(study.datasets, study.robustness.arms)
+    )
 
 
 def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
@@ -376,6 +395,10 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
         numbers[key] = f"{100 * r.accuracy_mean:.1f}%"
         numbers[f"{key}/change"] = f"{_points(r.change)} pp"
         numbers[f"{key}/ci"] = f"{_points(r.change_low)} to {_points(r.change_high)}"
+    for _, row in tables["robustness_by_c"].iterrows():
+        dataset, arm, shots, *accuracies = row
+        for c, accuracy in zip(row.index[3:], accuracies, strict=True):
+            numbers[f"by_c/{dataset}/{arm}/{shots}/{c}"] = f"{100 * accuracy:.1f}%"
     for r in tables["scale_sweep"].itertuples():
         scale = "unscaled" if r.scale == 0 else f"{r.scale:g}"
         numbers[f"sweep/{r.dataset}/{r.arm}/{scale}"] = f"{100 * r.accuracy:.1f}%"
@@ -470,9 +493,11 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "replication": replication_table(output.parent),
     }
     overviews = {
-        "accuracy": _accuracy_overview(tables["main_results"], study),
+        "accuracy": _accuracy_overview(tables["main_results"], study, list(study.arms)),
+        "summary": _accuracy_overview(tables["main_results"], study, _SUMMARY_ARMS),
         "primary": _comparison_overview(tables["primary_comparisons"], study),
         "exploratory": _comparison_overview(tables["exploratory_comparisons"], study),
+        "robustness": _robustness_overview(tables["robustness"], study),
     }
     (paper / "tables").mkdir(parents=True, exist_ok=True)
     for name, table in tables.items():
@@ -498,6 +523,9 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
     numbers["implementation/different"] = str(check["fits"] - check["identical_accuracy"])
     numbers["implementation/largest"] = f"{100 * check['largest_absolute_difference']:.1f} pp"
     numbers["implementation/mean"] = f"{100 * check['mean_difference']:+.2f} pp"
+    check = json.loads((output / "independent_check.json").read_text(encoding="utf-8"))
+    numbers["independent/runs"] = str(check["kernel_runs"])
+    numbers["independent/identical"] = str(check["identical_accuracy"])
     write_json(numbers, output / "numbers.json")
     tuning = tables["tuned_hyperparameters"].assign(
         accuracy=lambda t: t["accuracy"].map("{:.1%}".format)

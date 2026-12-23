@@ -20,11 +20,11 @@ moons:
     model.regularization: 10
   logreg:
     model.regularization: 573.6
-  mlp: &id001
+  mlp:
     data.feature_scale: 2.0
     training.learning_rate: 0.01
     training.patience: 30
-  vqc-frozen: &id002
+  vqc-frozen:
     data.feature_scale: 0.2
     training.learning_rate: 0.03
     training.patience: 30
@@ -36,7 +36,7 @@ moons:
     training.learning_rate: 0.01
     training.patience: 30
     model.dropout: 0.3
-  vqc-linear: &id003
+  vqc-linear:
     data.feature_scale: 0.5
     training.learning_rate: 0.03
     training.patience: 30
@@ -66,9 +66,15 @@ circles:
     model.regularization: 1
   logreg:
     model.regularization: 0.02593
-  mlp: *id001
-  vqc-frozen: *id002
-  vqc-classical: &id004
+  mlp:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-classical:
     data.feature_scale: 1.0
     training.learning_rate: 0.01
     training.patience: 30
@@ -76,7 +82,10 @@ circles:
     training.learning_rate: 0.03
     training.patience: 30
     model.dropout: 0.15
-  vqc-linear: *id003
+  vqc-linear:
+    data.feature_scale: 0.5
+    training.learning_rate: 0.03
+    training.patience: 30
   vqc-frozen-linear:
     data.feature_scale: 0.2
     training.learning_rate: 0.03
@@ -107,8 +116,14 @@ breast_cancer:
     data.feature_scale: 1.0
     training.learning_rate: 0.01
     training.patience: 30
-  vqc-frozen: *id002
-  vqc-classical: *id004
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-classical:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 30
   vqc-raw:
     training.learning_rate: 0.003
     training.patience: 10

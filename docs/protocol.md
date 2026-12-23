@@ -174,3 +174,5 @@ kept.
 3. *After the main and kernel stages (post hoc):* the scale sweep showed kernels that perform at chance
    although the RQ5 rule calls them healthy. A table that applies the rule to all sweep kernels was added to
    measure this. The rule itself was not changed.
+4. *After all stages:* `verify` now repeats all 1170 main runs instead of 117, which the faster simulation
+   allows. Every raw line now also contains the hyperparameters of its task.

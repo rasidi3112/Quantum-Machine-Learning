@@ -39,7 +39,7 @@ def write_random_results(study: Study, output: Path) -> None:
     datasets, arms, seeds = list(study.datasets), list(study.arms), study.seeds
     candidates = {"candidate": list(range(30)), "seed": study.tuning_seeds}
     write(
-        "tuning",
+        "tune",
         {"dataset": datasets, "arm": arms} | candidates,
         lambda key: [{"fold": fold} | metrics() for fold in range(2)],
     )
@@ -91,6 +91,8 @@ def write_random_results(study: Study, output: Path) -> None:
     check = {"fits": 10, "identical_accuracy": 9, "mean_difference": 0.0}
     check["largest_absolute_difference"] = 0.1
     (output / "implementation_check.json").write_text(json.dumps(check))
+    check = {"kernel_runs": 10, "identical_accuracy": 10}
+    (output / "independent_check.json").write_text(json.dumps(check))
 
 
 @pytest.fixture(scope="module")

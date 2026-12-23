@@ -1,7 +1,8 @@
 """The v3 study: tuning, main runs, robustness and kernel analysis (docs/protocol.md).
 
 Every stage is a list of independent tasks. Each finished task becomes one line of a JSON-lines
-file, so an interrupted stage continues where it stopped.
+file: its key with seed and hyperparameters, and its result rows. An interrupted stage continues
+where it stopped, and a task whose hyperparameters have changed is run again.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from qml_app.utils.config_utils import override
 from qml_app.utils.logging_utils import get_logger
 
 Params = dict[str, Any]
+Key = dict[str, Any]
 Rows = list[dict[str, Any]]
 Tuned = dict[str, dict[str, Params]]
 
@@ -157,8 +159,8 @@ def load_rows(path: Path) -> pd.DataFrame:
 
 
 def _finished(
-    worker: Callable[..., Rows], keys: list[dict[str, Any]], workers: int
-) -> Iterator[tuple[dict[str, Any], Rows]]:
+    worker: Callable[..., Rows], keys: list[Key], workers: int
+) -> Iterator[tuple[Key, Rows]]:
     """Yield every key with its rows, in order of completion. One worker needs no pool."""
     if workers == 1:
         _start_worker()
@@ -171,16 +173,20 @@ def _finished(
             yield futures[future], future.result()
 
 
-def run_tasks(
-    worker: Callable[..., Rows], keys: list[dict[str, Any]], path: Path, workers: int
-) -> None:
-    """Run ``worker(**key)`` for every key that ``path`` does not contain yet."""
+def run_tasks(worker: Callable[..., Rows], keys: list[Key], path: Path, workers: int) -> None:
+    """Run ``worker(**key)`` for every key that ``path`` does not contain yet.
+
+    Finished tasks that no longer belong to ``keys`` are dropped from the file.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    finished = _read_tasks(path)
+    position = {json.dumps(key): index for index, key in enumerate(keys)}
+    recorded = _read_tasks(path)
+    finished = [task for task in recorded if json.dumps(task["key"]) in position]
     _write_tasks(finished, path)
-    done = {tuple(task["key"].values()) for task in finished}
-    pending = [key for key in keys if tuple(key.values()) not in done]
-    print(f"{path.name}: {len(pending)} of {len(keys)} tasks to run", flush=True)
+    done = {json.dumps(task["key"]) for task in finished}
+    pending = [key for key in keys if json.dumps(key) not in done]
+    dropped = len(recorded) - len(finished)
+    print(f"{path.name}: {len(pending)} of {len(keys)} tasks to run, {dropped} outdated dropped")
 
     start = time.perf_counter()
     with path.open("a", encoding="utf-8") as stream:
@@ -191,12 +197,7 @@ def run_tasks(
                 minutes = (time.perf_counter() - start) / 60
                 remaining = minutes * (len(pending) - count) / count
                 print(f"{count}/{len(pending)}, about {remaining:.0f} min left", flush=True)
-
-    order = {tuple(key.values()): position for position, key in enumerate(keys)}
-    _write_tasks(
-        sorted(_read_tasks(path), key=lambda t: order.get(tuple(t["key"].values()), len(order))),
-        path,
-    )
+    _write_tasks(sorted(_read_tasks(path), key=lambda t: position[json.dumps(t["key"])]), path)
 
 
 # Stages -------------------------------------------------------------------------------------
@@ -214,8 +215,10 @@ def _fit_and_score(
     return estimator, metrics | {"seconds": round(seconds, 3)} | details
 
 
-def tuning_task(study: Study, dataset: str, arm: str, candidate: int, seed: int) -> Rows:
-    cfg = study.config(dataset, arm, study.arms[arm].candidates[candidate], pool="tuning")
+def tuning_task(
+    study: Study, dataset: str, arm: str, candidate: int, seed: int, params: Params
+) -> Rows:
+    cfg = study.config(dataset, arm, params, pool="tuning")
     rows = []
     for fold in range(study.folds):
         splits = prepare_data(cfg.data, seed, fold)
@@ -234,8 +237,8 @@ def select_candidates(study: Study, rows: pd.DataFrame) -> Tuned:
     return tuned
 
 
-def main_task(study: Study, tuned: Tuned, dataset: str, arm: str, seed: int) -> Rows:
-    cfg = study.config(dataset, arm, tuned[dataset][arm], pool="evaluation")
+def main_task(study: Study, dataset: str, arm: str, seed: int, params: Params) -> Rows:
+    cfg = study.config(dataset, arm, params, pool="evaluation")
     splits = prepare_data(cfg.data, seed)
     estimator, row = _fit_and_score(study.arms[arm].model, cfg, splits, seed)
     test_scores = estimator.decision_function(splits.test.features)
@@ -276,14 +279,14 @@ def _vqc_under_noise(
     return compute_metrics(scoring.labels, scores_from_outcomes(model, outcomes, shots, rng))
 
 
-def robustness_task(study: Study, tuned: Tuned, dataset: str, arm: str, seed: int) -> Rows:
+def robustness_task(study: Study, dataset: str, arm: str, seed: int, params: Params) -> Rows:
     """Accuracy under shot noise and gate noise with all hyperparameters left as tuned.
 
     Kernel SVMs are refitted on the noisy training kernel. The VQC is trained without noise and
     only evaluated under it.
     """
     design = study.robustness
-    cfg = study.config(dataset, arm, tuned[dataset][arm], pool="evaluation")
+    cfg = study.config(dataset, arm, params, pool="evaluation")
     if cfg.data.extra_test_samples:
         cfg = override(cfg, {"data.extra_test_samples": design.extra_test_samples})
     splits = prepare_data(cfg.data, seed)
@@ -304,20 +307,23 @@ def robustness_task(study: Study, tuned: Tuned, dataset: str, arm: str, seed: in
     return rows
 
 
-def kernel_task(study: Study, tuned: Tuned, dataset: str, seed: int) -> Rows:
-    """Accuracy over a sweep of feature scales, and diagnostics of kernels of known kind."""
+def kernel_task(study: Study, dataset: str, seed: int, params: dict[str, Params]) -> Rows:
+    """Accuracy over a sweep of feature scales, and diagnostics of kernels of known kind.
+
+    ``params`` holds the tuned hyperparameters of every arm.
+    """
     design = study.kernels
     rows: Rows = []
     for arm, scale in product(design.sweep_arms, design.scales):
-        params = tuned[dataset][arm] | {"data.feature_scale": scale}
-        cfg = study.config(dataset, arm, params, pool="evaluation")
+        scaled = params[arm] | {"data.feature_scale": scale}
+        cfg = study.config(dataset, arm, scaled, pool="evaluation")
         splits = prepare_data(cfg.data, seed)
         _, row = _fit_and_score(study.arms[arm].model, cfg, splits, seed)
         rows.append({"analysis": "sweep", "arm": arm, "scale": scale} | row)
 
     for arm, shots in product(["v1-bug", *design.diagnosed_arms], design.shots):
         source = "zz-fixed" if arm == "v1-bug" else arm
-        cfg = study.config(dataset, source, tuned[dataset][source], pool="evaluation")
+        cfg = study.config(dataset, source, params[source], pool="evaluation")
         splits = prepare_data(cfg.data, seed)
         if arm == "v1-bug":
             kernel = v1_kernel(splits.train.features, shots, seed)
@@ -335,40 +341,52 @@ def kernel_task(study: Study, tuned: Tuned, dataset: str, seed: int) -> Rows:
     return rows
 
 
+def stage_keys(study: Study, stage: str, tuned: Tuned) -> list[Key]:
+    """The tasks of a stage in their order of appearance in the raw file."""
+    if stage == "tune":
+        return [
+            {"dataset": dataset, "arm": name, "candidate": index, "seed": seed, "params": params}
+            for dataset, (name, arm) in product(study.datasets, study.arms.items())
+            for index, params in enumerate(arm.candidates)
+            for seed in study.tuning_seeds
+        ]
+    if stage == "kernels":
+        return [
+            {"dataset": dataset, "seed": seed, "params": tuned[dataset]}
+            for dataset, seed in product(study.datasets, study.seeds)
+        ]
+    arms = study.robustness.arms if stage == "robustness" else study.arms
+    return [
+        {"dataset": dataset, "arm": arm, "seed": seed, "params": tuned[dataset][arm]}
+        for dataset, arm, seed in product(study.datasets, arms, study.seeds)
+    ]
+
+
 def run_stage(stage: str, study: Study, output: Path, workers: int) -> None:
-    """Run or resume one stage; ``tune`` also freezes the selected hyperparameters."""
-    raw, tuned_path = output / "raw", output / "tuned.yaml"
+    """Run or resume one stage; ``tune`` also freezes the selected hyperparameters.
+
+    ``verify`` repeats every main run.
+    """
+    tuned_path = output / "tuned.yaml"
+    if stage != "tune" and not tuned_path.exists():
+        raise FileNotFoundError(f"{tuned_path} is missing; run the 'tune' stage first.")
+    tuned = {} if stage == "tune" else yaml.safe_load(tuned_path.read_text(encoding="utf-8"))
+    worker = {
+        "tune": tuning_task,
+        "main": main_task,
+        "verify": main_task,
+        "robustness": robustness_task,
+        "kernels": kernel_task,
+    }[stage]
     revision = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False
     ).stdout.strip()
     start = time.perf_counter()
+    path = output / "raw" / f"{stage}.jsonl"
+    run_tasks(partial(worker, study), stage_keys(study, stage, tuned), path, workers)
     if stage == "tune":
-        names = ("dataset", "arm", "candidate", "seed")
-        candidates = range(len(next(iter(study.arms.values())).candidates))
-        combinations = product(study.datasets, study.arms, candidates, study.tuning_seeds)
-        keys = [dict(zip(names, values, strict=True)) for values in combinations]
-        run_tasks(partial(tuning_task, study), keys, raw / "tuning.jsonl", workers)
-        tuned = select_candidates(study, load_rows(raw / "tuning.jsonl"))
+        tuned = select_candidates(study, load_rows(path))
         tuned_path.write_text(yaml.safe_dump(tuned, sort_keys=False), encoding="utf-8")
-    else:
-        if not tuned_path.exists():
-            raise FileNotFoundError(f"{tuned_path} is missing; run the 'tune' stage first.")
-        tuned = yaml.safe_load(tuned_path.read_text(encoding="utf-8"))
-        seeds = study.seeds[::10] if stage == "verify" else study.seeds
-        arms = study.robustness.arms if stage == "robustness" else study.arms
-        keys = [
-            {"dataset": dataset, "arm": arm, "seed": seed}
-            for dataset, arm, seed in product(study.datasets, arms, seeds)
-        ]
-        if stage == "kernels":
-            keys = [{"dataset": d, "seed": seed} for d, seed in product(study.datasets, seeds)]
-        worker = {
-            "main": main_task,
-            "verify": main_task,
-            "robustness": robustness_task,
-            "kernels": kernel_task,
-        }[stage]
-        run_tasks(partial(worker, study, tuned), keys, raw / f"{stage}.jsonl", workers)
     _record_environment(stage, output / "environment.json", time.perf_counter() - start, revision)
 
 
