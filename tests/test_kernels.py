@@ -6,7 +6,13 @@ import pytest
 
 from qml_app.config import ModelConfig
 from qml_app.data import DataConfig, prepare_data
-from qml_app.kernels import DegenerateKernelError, FidelityKernel, diagnose_kernel
+from qml_app.kernels import (
+    DegenerateKernelError,
+    FidelityKernel,
+    diagnose_kernel,
+    effective_rank,
+    haar_kernel,
+)
 from qml_app.models import QuantumKernelClassifier
 from qml_app.qnn_layers import zz_feature_map
 
@@ -80,8 +86,31 @@ def test_adaptive_bandwidth_does_not_depend_on_feature_units():
 
 
 def test_constant_kernel_from_v1_is_rejected():
+    model = QuantumKernelClassifier(4, ModelConfig())
+    model.kernel.matrix = lambda x: np.full((len(x), len(x)), 1 / 16)
     with pytest.raises(DegenerateKernelError):
-        diagnose_kernel(np.full((6, 6), 1 / 16), np.array([0, 1] * 3))
+        model.fit(X, np.array([0, 1] * 3))
+
+
+def test_diagnostics_of_extreme_kernels():
+    labels = np.array([0, 1] * 30)
+    haar = effective_rank(haar_kernel(60, 4))
+    constant = diagnose_kernel(np.full((60, 60), 1 / 16), labels)
+    assert constant.diagonal_error == pytest.approx(15 / 16)
+    assert constant.effective_rank == pytest.approx(1 / 60)
+    assert constant.verdict(haar) == "constant"
+    identity = diagnose_kernel(np.eye(60), labels)
+    assert identity.effective_rank == pytest.approx(1)
+    assert identity.verdict(haar) == "near-identity"
+    ideal = diagnose_kernel((labels[:, None] == labels[None]).astype(float), labels)
+    assert ideal.target_alignment == pytest.approx(1)
+    assert ideal.verdict(haar) == "healthy"
+
+
+def test_mean_of_constant_kernel_equals_mean_fidelity_of_random_states():
+    kernel = haar_kernel(400, 4)
+    assert kernel[~np.eye(400, dtype=bool)].mean() == pytest.approx(1 / 16, abs=1e-3)
+    np.testing.assert_allclose(np.diag(kernel), 1)
 
 
 def test_adaptive_bandwidth_improves_alignment():

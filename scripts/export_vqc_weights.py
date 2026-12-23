@@ -1,6 +1,6 @@
 """Convert saved VQC weights to JSON.
 
-Usage: python scripts/export_vqc_weights.py artifacts/vqc/seed_1001/vqc_weights.pt
+Usage: python scripts/export_vqc_weights.py artifacts/vqc/seed_1001/weights.pt
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""Training loop for the hybrid VQC."""
+"""Training loop of the hybrid VQC and its ablations."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def _run_epoch(
     return total_loss / count, correct / count
 
 
-def train_vqc(
+def train_network(
     model: HybridVariationalClassifier, splits: DataSplits, cfg: TrainingConfig, seed: int
 ) -> History:
     """Train in place and restore the best checkpoint.

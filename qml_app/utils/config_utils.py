@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,15 @@ def build_app_config(raw: dict[str, Any]) -> AppConfig:
             raise ValueError(f"Unknown key(s) in '{name}': {sorted(unknown)}.")
         sections[name] = cls(**values)
     return AppConfig(**sections)
+
+
+def override(config: AppConfig, values: Mapping[str, Any]) -> AppConfig:
+    """Copy of ``config`` with dotted keys such as ``data.feature_scale`` replaced."""
+    raw = asdict(config)
+    for key, value in values.items():
+        section, name = key.split(".")
+        raw[section][name] = value
+    return build_app_config(raw)
 
 
 def load_config(path: Path) -> AppConfig:

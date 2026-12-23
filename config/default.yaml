@@ -12,18 +12,21 @@ data:
   feature_expansion: polynomial  # [*] polynomial | none
   expansion_degree: 3            # [*]
   n_qubits: 4
+  feature_scale: null            # null: PCA outputs as they are; number: RMS of the features
+  extra_test_samples: 0          # further independent test samples, synthetic datasets only
+  pool: all                      # breast_cancer only: all | tuning | evaluation
 
 model:
   shots: null                    # null: exact simulation; integer: finite measurements
   feature_layers: 2
   variational_layers: 3
   vqc_encoding: rotation         # rotation (RZ-RY-RX, paper) | ising (release 1.0.0)
-  hidden_dim: 64
+  hidden_dim: 64                 # 0: linear readout
   activation: relu               # relu | silu
   dropout: 0.15                  # [*]
   kernel_type: zz                # zz | angle | adaptive, used by --model kernel
-  kernel_bandwidth: 1.0          # multiplies the features before encoding
-  kernel_regularization: 1.0     # SVM C
+  regularization: 1.0            # C of the SVMs and of logistic regression
+  svm_gamma: scale               # RBF-SVM: scale | number
   alignment_steps: 100           # [*] adaptive kernel only
   alignment_learning_rate: 0.05  # [*] adaptive kernel only
 

@@ -59,15 +59,23 @@ def angle_feature_map(x: torch.Tensor, n_qubits: int, layers: int) -> None:
         qml.RY(x[..., wire], wires=wire)
 
 
+FEATURE_MAPS = {"zz": zz_feature_map, "adaptive": zz_feature_map, "angle": angle_feature_map}
+
+
+def vqc_ansatz(x, weights, encoding: str, n_qubits: int, feature_layers: int) -> None:
+    """Data encoding followed by hardware-efficient layers of rotations and CNOT rings."""
+    VQC_ENCODINGS[encoding](x, n_qubits, feature_layers)
+    qml.StronglyEntanglingLayers(weights, wires=range(n_qubits))
+
+
 def build_variational_circuit(
     encoding: str, n_qubits: int, feature_layers: int, variational_layers: int, shots: int | None
 ) -> tuple[qml.QNode, dict[str, tuple[int, ...]]]:
-    """Encoding followed by a layered hardware-efficient ansatz; returns <Z_i> per qubit."""
+    """QNode returning <Z_i> of every qubit after the VQC circuit."""
     device = qml.device("default.qubit", wires=n_qubits)
 
     def circuit(inputs, weights):
-        VQC_ENCODINGS[encoding](inputs, n_qubits, feature_layers)
-        qml.StronglyEntanglingLayers(weights, wires=range(n_qubits))
+        vqc_ansatz(inputs, weights, encoding, n_qubits, feature_layers)
         return [qml.expval(qml.PauliZ(wire)) for wire in range(n_qubits)]
 
     diff_method = "backprop" if shots is None else "parameter-shift"

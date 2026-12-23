@@ -3,11 +3,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import stats
 from typer.testing import CliRunner
 
 from qml_app.benchmark import run_benchmark
-from qml_app.evaluation import compute_metrics, paired_permutation_pvalue, summarize
+from qml_app.evaluation import compute_metrics, summarize
 from qml_app.experiment import MODEL_LABELS, evaluate_run, run_directory, run_experiment
 from qml_app.main import app
 from qml_app.utils.config_utils import save_config
@@ -17,7 +16,7 @@ from qml_app.utils.config_utils import save_config
 def test_saved_run_reproduces_its_metrics(model, small_config):
     result = run_experiment(model, small_config, seed=1)
     assert evaluate_run(model, small_config, seed=1) == result.metrics
-    assert (run_directory(small_config, model, 1) / "test_predictions.npy").exists()
+    assert (run_directory(small_config, model, 1) / "test_scores.npy").exists()
 
 
 def test_metrics_on_known_values():
@@ -31,21 +30,6 @@ def test_summary_uses_sample_standard_deviation():
     )
     row = summarize(frame).iloc[0]
     assert (row["mean"], row["std"]) == (0.5, pytest.approx(0.7071, abs=1e-4))
-
-
-def test_permutation_test_bounds():
-    a = np.arange(6.0)
-    assert paired_permutation_pvalue(a + 1, a) == pytest.approx(2 / 64)
-    assert paired_permutation_pvalue(a, a) == 1.0
-
-
-def test_permutation_test_handles_thirty_seeds():
-    rng = np.random.default_rng(0)
-    noise = rng.normal(0, 0.05, 30)
-    assert paired_permutation_pvalue(noise + 0.1, np.zeros(30)) < 0.001
-    centred = noise - noise.mean() + 0.005
-    t_test = stats.ttest_1samp(centred, 0).pvalue
-    assert paired_permutation_pvalue(centred, np.zeros(30)) == pytest.approx(t_test, abs=0.02)
 
 
 def test_benchmark_writes_report(small_config, tmp_path):

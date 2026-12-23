@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from itertools import product
 from pathlib import Path
 
 import matplotlib
@@ -14,7 +13,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 from sklearn.metrics import (
     accuracy_score,
     confusion_matrix,
@@ -22,6 +20,8 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
+
+from qml_app.stats import mean_interval, paired_permutation_pvalue
 
 METRICS = {"accuracy": "Accuracy", "f1": "F1-score", "roc_auc": "ROC-AUC"}
 
@@ -83,41 +83,19 @@ def summarize(results: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for model, group in results.groupby("model", sort=False):
         for metric in METRICS:
-            values = group[metric].to_numpy()
-            n, mean = len(values), values.mean()
-            std = values.std(ddof=1) if n > 1 else float("nan")
-            half_width = stats.t.ppf(0.975, n - 1) * std / np.sqrt(n) if n > 1 else float("nan")
+            summary = mean_interval(group[metric].to_numpy())
             rows.append(
                 {
                     "model": model,
                     "metric": metric,
-                    "n": n,
-                    "mean": mean,
-                    "std": std,
-                    "ci95_low": mean - half_width,
-                    "ci95_high": mean + half_width,
+                    "n": summary.n,
+                    "mean": summary.mean,
+                    "std": summary.std,
+                    "ci95_low": summary.low,
+                    "ci95_high": summary.high,
                 }
             )
     return pd.DataFrame(rows)
-
-
-def paired_permutation_pvalue(a: np.ndarray, b: np.ndarray, resamples: int = 100_000) -> float:
-    """Two-sided sign-flip test for paired samples.
-
-    Up to 16 pairs all sign patterns are enumerated, so six seeds cannot give less than
-    2 / 2**6 = 0.031. The number of patterns doubles with every pair, so larger samples
-    use ``resamples`` random patterns.
-    """
-    differences = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
-    n = len(differences)
-
-    def at_least_as_extreme(signs: np.ndarray) -> np.ndarray:
-        return np.abs(signs @ differences) >= abs(differences.sum()) - 1e-12 * n
-
-    if n <= 16:
-        return float(at_least_as_extreme(np.array(list(product((-1, 1), repeat=n)))).mean())
-    signs = np.random.default_rng(0).choice((-1, 1), size=(resamples, n))
-    return float((at_least_as_extreme(signs).sum() + 1) / (resamples + 1))
 
 
 def compare_to_reference(results: pd.DataFrame, reference: str = "vqc") -> pd.DataFrame:

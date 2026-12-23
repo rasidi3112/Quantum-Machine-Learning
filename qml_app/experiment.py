@@ -14,25 +14,40 @@ from qml_app.config import AppConfig, KernelType
 from qml_app.data import DataSplits, Split, prepare_data
 from qml_app.evaluation import compute_metrics, plot_diagnostics, write_json
 from qml_app.models import (
+    Classifier,
+    Embedding,
     HybridVariationalClassifier,
     QuantumKernelClassifier,
     build_classical_svm,
+    build_logistic_regression,
 )
-from qml_app.training import train_vqc
+from qml_app.training import train_network
 from qml_app.utils.config_utils import load_config, save_config
 from qml_app.utils.seed import set_global_seed
 
+NETWORKS: dict[str, Embedding] = {
+    "vqc": "quantum",
+    "vqc-frozen": "frozen",
+    "vqc-classical": "classical",
+    "mlp": "none",
+}
+KERNELS: dict[str, KernelType | None] = {
+    "kernel": None,
+    "kernel-angle": "angle",
+    "kernel-adaptive": "adaptive",
+}
+_CLASSICAL = {"svm": build_classical_svm, "logreg": build_logistic_regression}
+
 MODEL_LABELS = {
     "vqc": "Hybrid VQC",
+    "vqc-frozen": "VQC, frozen circuit",
+    "vqc-classical": "VQC, classical layer",
+    "mlp": "MLP",
     "kernel": "QSVM (configured)",
     "kernel-angle": "QSVM (angle)",
     "kernel-adaptive": "QSVM (adaptive ZZ)",
     "svm": "Classical RBF-SVM",
-}
-_KERNEL_TYPES: dict[str, KernelType | None] = {
-    "kernel": None,
-    "kernel-angle": "angle",
-    "kernel-adaptive": "adaptive",
+    "logreg": "Logistic regression",
 }
 
 
@@ -58,62 +73,61 @@ def validate_model_name(name: str) -> str:
     return name
 
 
+def fit_model(
+    model: str, cfg: AppConfig, splits: DataSplits, seed: int
+) -> tuple[Classifier, dict[str, float]]:
+    """Fit one model; returns it with its epochs or kernel diagnostics."""
+    set_global_seed(seed)
+    if model in NETWORKS:
+        network = HybridVariationalClassifier(cfg.data.n_qubits, cfg.model, NETWORKS[model])
+        history = train_network(network, splits, cfg.training, seed)
+        return network, {"epochs": len(history["train_loss"])}
+    if model in KERNELS:
+        qsvm = QuantumKernelClassifier(cfg.data.n_qubits, cfg.model, KERNELS[model], seed)
+        qsvm.fit(splits.train.features, splits.train.labels)
+        assert qsvm.diagnostics is not None
+        return qsvm, qsvm.diagnostics.to_dict()
+    return _CLASSICAL[model](cfg.model).fit(splits.train.features, splits.train.labels), {}
+
+
 def run_directory(cfg: AppConfig, model: str, seed: int) -> Path:
     return Path(cfg.evaluation.save_path) / model / f"seed_{seed}"
 
 
-def _evaluate_scores(
-    model: str, seed: int, split: Split, scores: np.ndarray, path: Path, label: str
-) -> dict[str, float]:
+def _save(estimator: Classifier, details: dict[str, float], path: Path) -> None:
+    if isinstance(estimator, HybridVariationalClassifier):
+        torch.save(estimator.state_dict(), path / "weights.pt")
+    elif isinstance(estimator, QuantumKernelClassifier):
+        estimator.save(path)
+        bandwidth = np.asarray(estimator.kernel.bandwidth).tolist()
+        history = estimator.alignment_history
+        write_json(
+            details | {"bandwidth": bandwidth, "alignment_history": history},
+            path / "kernel_diagnostics.json",
+        )
+    else:
+        joblib.dump(estimator, path / "model.pkl")
+
+
+def _load(model: str, cfg: AppConfig, seed: int, path: Path) -> Classifier:
+    if model in NETWORKS:
+        network = HybridVariationalClassifier(cfg.data.n_qubits, cfg.model, NETWORKS[model])
+        network.load_state_dict(
+            torch.load(path / "weights.pt", map_location="cpu", weights_only=True)
+        )
+        return network
+    if model in KERNELS:
+        qsvm = QuantumKernelClassifier(cfg.data.n_qubits, cfg.model, KERNELS[model], seed)
+        return qsvm.load(path)
+    return joblib.load(path / "model.pkl")
+
+
+def _evaluate_scores(split: Split, scores: np.ndarray, path: Path, title: str) -> dict[str, float]:
     metrics = compute_metrics(split.labels, scores)
-    prefix = "kernel" if model.startswith("kernel") else model
-    write_json(metrics, path / f"{prefix}_metrics.json")
-    np.save(path / "test_predictions.npy", (scores >= 0).astype(int))
+    write_json(metrics, path / "metrics.json")
     np.save(path / "test_scores.npy", scores)
-    plot_diagnostics(
-        split.labels, scores, path / f"{prefix}_diagnostics.png", f"{label}, seed {seed}"
-    )
+    plot_diagnostics(split.labels, scores, path / "diagnostics.png", title)
     return metrics
-
-
-def _fit(model: str, cfg: AppConfig, splits: DataSplits, seed: int, path: Path) -> dict[str, float]:
-    """Fit and save a model; returns model-specific details for the results table."""
-    if model == "vqc":
-        vqc = HybridVariationalClassifier(cfg.data.n_qubits, cfg.model)
-        history = train_vqc(vqc, splits, cfg.training, seed)
-        write_json(history, path / "training_history.json")
-        torch.save(vqc.state_dict(), path / "vqc_weights.pt")
-        return {"epochs": len(history["train_loss"])}
-    if model == "svm":
-        svm = build_classical_svm(cfg.model).fit(splits.train.features, splits.train.labels)
-        joblib.dump(svm, path / "svm_model.pkl")
-        return {}
-    qsvm = QuantumKernelClassifier(cfg.data.n_qubits, cfg.model, _KERNEL_TYPES[model], seed)
-    qsvm.fit(splits.train.features, splits.train.labels).save(path)
-    assert qsvm.diagnostics is not None
-    details = qsvm.diagnostics.to_dict()
-    write_json(
-        details
-        | {
-            "bandwidth": np.asarray(qsvm.kernel.bandwidth).tolist(),
-            "alignment_history": qsvm.alignment_history,
-        },
-        path / "kernel_diagnostics.json",
-    )
-    return details
-
-
-def _score(model: str, cfg: AppConfig, features: np.ndarray, seed: int, path: Path) -> np.ndarray:
-    """Load a saved model and return its decision scores."""
-    if model == "vqc":
-        vqc = HybridVariationalClassifier(cfg.data.n_qubits, cfg.model)
-        weights = torch.load(path / "vqc_weights.pt", map_location="cpu", weights_only=True)
-        vqc.load_state_dict(weights)
-        return vqc.decision_function(features)
-    if model == "svm":
-        return joblib.load(path / "svm_model.pkl").decision_function(features)
-    qsvm = QuantumKernelClassifier(cfg.data.n_qubits, cfg.model, _KERNEL_TYPES[model], seed)
-    return qsvm.load(path).decision_function(features)
 
 
 def evaluate_run(model: str, cfg: AppConfig, seed: int) -> dict[str, float]:
@@ -125,10 +139,9 @@ def evaluate_run(model: str, cfg: AppConfig, seed: int) -> dict[str, float]:
         raise FileNotFoundError(f"No trained '{model}' run for seed {seed} in {path}.")
     run_cfg = load_config(config_path)
     set_global_seed(seed)
-    splits = prepare_data(run_cfg.data, seed)
-    scores = _score(model, run_cfg, splits.test.features, seed, path)
-    label = model_labels(run_cfg)[model]
-    return _evaluate_scores(model, seed, splits.test, scores, path, label)
+    test = prepare_data(run_cfg.data, seed).test
+    scores = _load(model, run_cfg, seed, path).decision_function(test.features)
+    return _evaluate_scores(test, scores, path, f"{model_labels(run_cfg)[model]}, seed {seed}")
 
 
 def train_run(model: str, cfg: AppConfig, seed: int) -> tuple[float, dict[str, float]]:
@@ -136,11 +149,11 @@ def train_run(model: str, cfg: AppConfig, seed: int) -> tuple[float, dict[str, f
     model = validate_model_name(model)
     path = run_directory(cfg, model, seed)
     path.mkdir(parents=True, exist_ok=True)
-    set_global_seed(seed)
     splits = prepare_data(cfg.data, seed)
     start = time.perf_counter()
-    details = _fit(model, cfg, splits, seed, path)
+    estimator, details = fit_model(model, cfg, splits, seed)
     elapsed = time.perf_counter() - start
+    _save(estimator, details, path)
     save_config(cfg, path / "config.yaml")
     return elapsed, details
 

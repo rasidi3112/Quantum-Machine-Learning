@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from typing import Literal
 
 import numpy as np
 import torch
 
 from qml_app.config import KernelType
-from qml_app.qnn_layers import angle_feature_map, build_state_circuit, zz_feature_map
+from qml_app.qnn_layers import FEATURE_MAPS, build_state_circuit
 
 # Starting points for the adaptive kernel, relative to the inverse RMS of the features.
 # The best one is chosen on training data.
 _BANDWIDTH_GRID = (0.03, 0.1, 0.3, 1.0)
+
+Verdict = Literal["constant", "near-identity", "healthy"]
 
 
 class DegenerateKernelError(RuntimeError):
@@ -21,14 +24,28 @@ class DegenerateKernelError(RuntimeError):
 
 @dataclass(frozen=True)
 class KernelDiagnostics:
-    """Summary of a symmetric training kernel matrix."""
+    """Summary of a symmetric training kernel matrix; only the alignment uses labels."""
 
+    diagonal_error: float  # largest |K(x, x) - 1|; a noiseless fidelity kernel has 0
     off_diagonal_mean: float
     off_diagonal_std: float
+    effective_rank: float  # exp(entropy of the normalized spectrum) / n: 1/n for a constant
     target_alignment: float
 
     def to_dict(self) -> dict[str, float]:
         return asdict(self)
+
+    def verdict(self, haar_effective_rank: float) -> Verdict:
+        """Classify the kernel before any SVM is trained.
+
+        ``haar_effective_rank`` is the effective rank of the same number of random states
+        (:func:`haar_kernel`), the limit in which the encoding has lost all structure.
+        """
+        if self.off_diagonal_std < 1e-6 < self.off_diagonal_mean:
+            return "constant"
+        if self.effective_rank > 0.5 * haar_effective_rank:
+            return "near-identity"
+        return "healthy"
 
 
 def centered_alignment(kernel: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
@@ -39,34 +56,49 @@ def centered_alignment(kernel: torch.Tensor, labels: torch.Tensor) -> torch.Tens
     return (centered * target).sum() / (centered.norm() * target.norm() + 1e-12)
 
 
-def diagnose_kernel(kernel: np.ndarray, labels: np.ndarray) -> KernelDiagnostics:
-    """Describe a training kernel and reject one that is constant off the diagonal.
+def effective_rank(kernel: np.ndarray) -> float:
+    eigenvalues = np.linalg.eigvalsh(kernel).clip(min=0)
+    weights = eigenvalues[eigenvalues > 1e-12 * eigenvalues.sum()] / eigenvalues.sum()
+    return float(np.exp(-(weights * np.log(weights)).sum()) / len(kernel))
 
-    A constant kernel gives every sample the same similarity to every other one,
-    so an SVM can only predict a single class.
-    """
+
+def diagnose_kernel(kernel: np.ndarray, labels: np.ndarray) -> KernelDiagnostics:
     off_diagonal = kernel[~np.eye(len(kernel), dtype=bool)]
-    if off_diagonal.std() < 1e-8:
-        raise DegenerateKernelError(
-            f"All off-diagonal kernel entries equal {off_diagonal.mean():.6g}. "
-            "The kernel does not depend on the data; check the circuit measurement."
-        )
     signed = torch.as_tensor(2.0 * labels - 1.0)
     return KernelDiagnostics(
+        diagonal_error=float(np.abs(np.diag(kernel) - 1).max()),
         off_diagonal_mean=float(off_diagonal.mean()),
         off_diagonal_std=float(off_diagonal.std()),
+        effective_rank=effective_rank(kernel),
         target_alignment=float(centered_alignment(torch.as_tensor(kernel), signed)),
     )
+
+
+def haar_kernel(n_samples: int, n_qubits: int, seed: int = 0) -> np.ndarray:
+    """Fidelity kernel of Haar-random states, the reference for a structureless encoding."""
+    rng = np.random.default_rng(seed)
+    states = rng.normal(size=(n_samples, 2**n_qubits, 2)) @ np.array([1, 1j])
+    states /= np.linalg.norm(states, axis=1, keepdims=True)
+    return np.abs(states @ states.conj().T) ** 2
+
+
+def sample_kernel(kernel: np.ndarray, shots: int, rng: np.random.Generator) -> np.ndarray:
+    """Finite-shot estimate: every entry is a binomial frequency of the all-zeros outcome."""
+    return rng.binomial(shots, kernel) / shots
+
+
+def mirror_pairs(kernel: np.ndarray) -> np.ndarray:
+    """Symmetric matrix from the measured pairs i < j; the diagonal is known to be 1."""
+    upper = np.triu(kernel, k=1)
+    return upper + upper.T + np.eye(len(upper))
 
 
 class FidelityKernel:
     """K(x, y) = |<phi(b * x)|phi(b * y)>|^2 with a per-qubit bandwidth vector b.
 
     Each statevector is simulated once, so an N x M matrix needs N + M circuit
-    evaluations instead of N * M. With finite ``shots`` every entry is drawn from
-    the binomial distribution of the all-zeros outcome of the compute-uncompute
-    circuit, which is exactly what a noiseless device would return. Training matrices
-    and prediction matrices draw from separate random streams.
+    evaluations instead of N * M. With finite ``shots``, training matrices and
+    prediction matrices draw from separate random streams.
     """
 
     def __init__(
@@ -78,8 +110,9 @@ class FidelityKernel:
         shots: int | None = None,
         seed: int = 0,
     ) -> None:
-        feature_map = angle_feature_map if kernel_type == "angle" else zz_feature_map
-        self._state = build_state_circuit(feature_map, n_qubits, layers)
+        self.kernel_type = kernel_type
+        self.layers = layers
+        self._state = build_state_circuit(FEATURE_MAPS[kernel_type], n_qubits, layers)
         self.bandwidth = np.broadcast_to(np.asarray(bandwidth, dtype=np.float64), (n_qubits,))
         self.shots = shots
         self._training_rng, self._prediction_rng = np.random.default_rng(seed).spawn(2)
@@ -97,10 +130,9 @@ class FidelityKernel:
             kernel = self._fidelity(tensor_a, tensor_b).numpy().clip(0.0, 1.0)
         if self.shots is None:
             return kernel
-        if b is not None:
-            return self._prediction_rng.binomial(self.shots, kernel) / self.shots
-        upper = np.triu(self._training_rng.binomial(self.shots, kernel) / self.shots, k=1)
-        return upper + upper.T + np.eye(len(upper))
+        if b is None:
+            return mirror_pairs(sample_kernel(kernel, self.shots, self._training_rng))
+        return sample_kernel(kernel, self.shots, self._prediction_rng)
 
     def fit_bandwidth(
         self, x: np.ndarray, y: np.ndarray, steps: int, learning_rate: float

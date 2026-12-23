@@ -37,6 +37,13 @@ class DataConfig:
     feature_expansion: Literal["polynomial", "none"] = "polynomial"
     expansion_degree: int = 3
     n_qubits: int = 4
+    # None keeps the PCA outputs as they are (paper). A number multiplies all features by one
+    # factor, so that their RMS over the training split equals that number.
+    feature_scale: float | None = None
+    # Further independent test samples; synthetic datasets only.
+    extra_test_samples: int = 0
+    # breast_cancer only: all rows, or one of two disjoint parts of them.
+    pool: Literal["all", "tuning", "evaluation"] = "all"
 
     def __post_init__(self) -> None:
         _require_choice("data.dataset", self.dataset, ("moons", "circles", "breast_cancer"))
@@ -50,6 +57,16 @@ class DataConfig:
         _require(self.test_size + self.val_size < 1, "test_size + val_size must be below 1.")
         _require(self.expansion_degree >= 1, "data.expansion_degree must be at least 1.")
         _require(self.n_qubits >= 2, "data.n_qubits must be at least 2.")
+        _require_choice("data.pool", self.pool, ("all", "tuning", "evaluation"))
+        _require(
+            self.feature_scale is None or self.feature_scale > 0,
+            "data.feature_scale must be null or positive.",
+        )
+        _require(self.extra_test_samples >= 0, "data.extra_test_samples must not be negative.")
+        _require(
+            self.dataset != "breast_cancer" or self.extra_test_samples == 0,
+            "data.extra_test_samples needs a synthetic dataset.",
+        )
 
 
 @dataclass
@@ -59,13 +76,13 @@ class ModelConfig:
     # Hybrid VQC
     vqc_encoding: Literal["rotation", "ising"] = "rotation"
     variational_layers: int = 3
-    hidden_dim: int = 64
+    hidden_dim: int = 64  # 0: linear readout
     activation: Literal["relu", "silu"] = "relu"
     dropout: float = 0.15
-    # Quantum kernel SVM
+    # Support vector machines and logistic regression
     kernel_type: KernelType = "zz"
-    kernel_bandwidth: float = 1.0
-    kernel_regularization: float = 1.0
+    regularization: float = 1.0
+    svm_gamma: float | Literal["scale"] = "scale"
     alignment_steps: int = 100
     alignment_learning_rate: float = 0.05
 
@@ -76,10 +93,13 @@ class ModelConfig:
         _require(self.shots is None or self.shots > 0, "model.shots must be null or positive.")
         _require(self.feature_layers >= 1, "model.feature_layers must be at least 1.")
         _require(self.variational_layers >= 1, "model.variational_layers must be at least 1.")
-        _require(self.hidden_dim >= 1, "model.hidden_dim must be at least 1.")
+        _require(self.hidden_dim >= 0, "model.hidden_dim must not be negative.")
         _require(0 <= self.dropout < 1, "model.dropout must be in [0, 1).")
-        _require(self.kernel_bandwidth > 0, "model.kernel_bandwidth must be positive.")
-        _require(self.kernel_regularization > 0, "model.kernel_regularization must be positive.")
+        _require(self.regularization > 0, "model.regularization must be positive.")
+        _require(
+            self.svm_gamma == "scale" or float(self.svm_gamma) > 0,
+            "model.svm_gamma must be 'scale' or positive.",
+        )
         _require(self.alignment_steps >= 0, "model.alignment_steps must be non-negative.")
         _require(self.alignment_learning_rate > 0, "alignment_learning_rate must be positive.")
 
