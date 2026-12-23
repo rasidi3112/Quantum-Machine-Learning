@@ -148,6 +148,10 @@ If the pilot predicts more than 12 hours, exploratory parts are reduced first, i
 the scale sweep, the linear-readout arms, the noise levels. The 30 seeds of the primary comparisons are
 kept.
 
+**Pilot.** One task per arm and stage on seed 9001 predicted 3.4 hours with six processes
+([pilot.json](../results/study/pilot.json)), so nothing was reduced. Embeddings that are not trained are
+since evaluated once per fit instead of once per epoch, which only saves time.
+
 ## 9. Limits known in advance
 
 - Four qubits, exact or density-matrix simulation, no hardware. Nothing here can show or exclude a
