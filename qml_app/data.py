@@ -123,13 +123,13 @@ def prepare_data(cfg: DataConfig, seed: int, fold: int | None = None) -> DataSpl
     return DataSplits(*(split(x[rows], y[rows]) for rows in (train, val, test)), extra)
 
 
-def bayes_accuracy(cfg: DataConfig, resolution: int = 200) -> float:
+def bayes_accuracy(cfg: DataConfig, resolution: int = 120) -> float:
     """Accuracy of the optimal classifier for a synthetic dataset, by numerical integration.
 
-    The density of a class is its noiseless curve blurred by the known noise. The optimal
-    classifier picks the class with the higher density at every point of the plane.
+    The density of a class is its noiseless curve, with as many points as in the scoring sets,
+    blurred by the known noise. The optimal classifier picks the class with the higher density.
     """
-    points, labels = _generate(replace(cfg, noise=0.0), 400, seed=0)
+    points, labels = _generate(replace(cfg, noise=0.0), 2000, seed=0)
     low, high = points.min(axis=0) - 6 * cfg.noise, points.max(axis=0) + 6 * cfg.noise
     axes = [np.linspace(a, b, resolution) for a, b in zip(low, high, strict=True)]
     grid = np.stack(np.meshgrid(*axes), axis=-1).reshape(-1, 2)
