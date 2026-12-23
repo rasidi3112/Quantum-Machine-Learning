@@ -1,0 +1,45 @@
+\begin{tabular}{lllll}
+\toprule
+Dataset & Model & Selected & Tuning accuracy & At grid edge \\
+\midrule
+Moons & Hybrid VQC & feature\_scale=0.2, learning\_rate=0.01, patience=30 & 91.9\% &  \\
+Moons & QSVM, tuned ZZ & feature\_scale=0.05, regularization=10000 & 91.9\% & regularization \\
+Moons & QSVM, fixed ZZ & regularization=2.395 & 58.7\% &  \\
+Moons & QSVM, adaptive ZZ & alignment\_steps=10, alignment\_learning\_rate=0.05, regularization=10000 & 89.3\% & alignment\_steps, regularization \\
+Moons & QSVM, tuned angle & feature\_scale=0.5, regularization=10000 & 92.6\% & regularization \\
+Moons & RBF-SVM & feature\_scale=1, regularization=10 & 92.7\% &  \\
+Moons & Logistic regression & regularization=573.6 & 86.1\% &  \\
+Moons & MLP & feature\_scale=2, learning\_rate=0.01, patience=30 & 92.9\% & feature\_scale \\
+Moons & VQC, frozen circuit & feature\_scale=0.2, learning\_rate=0.03, patience=30 & 87.9\% & learning\_rate \\
+Moons & VQC, classical layer & feature\_scale=2, learning\_rate=0.01, patience=30 & 92.0\% & feature\_scale \\
+Moons & VQC, unscaled features & learning\_rate=0.01, patience=30, dropout=0.3 & 73.5\% & dropout \\
+Moons & VQC, linear readout & feature\_scale=0.5, learning\_rate=0.03, patience=30 & 91.5\% & learning\_rate \\
+Moons & Frozen circuit, linear readout & feature\_scale=0.1, learning\_rate=0.03, patience=30 & 84.0\% & feature\_scale, learning\_rate \\
+Circles & Hybrid VQC & feature\_scale=0.1, learning\_rate=0.03, patience=30 & 80.9\% & feature\_scale, learning\_rate \\
+Circles & QSVM, tuned ZZ & feature\_scale=0.1, regularization=1 & 81.7\% & regularization \\
+Circles & QSVM, fixed ZZ & regularization=0.2593 & 64.6\% &  \\
+Circles & QSVM, adaptive ZZ & alignment\_steps=100, alignment\_learning\_rate=0.05, regularization=1 & 81.2\% & alignment\_steps, regularization \\
+Circles & QSVM, tuned angle & feature\_scale=2, regularization=1 & 81.6\% & regularization \\
+Circles & RBF-SVM & feature\_scale=1, regularization=1 & 81.7\% & regularization \\
+Circles & Logistic regression & regularization=0.02593 & 67.9\% &  \\
+Circles & MLP & feature\_scale=2, learning\_rate=0.01, patience=30 & 82.3\% & feature\_scale \\
+Circles & VQC, frozen circuit & feature\_scale=0.2, learning\_rate=0.03, patience=30 & 79.9\% & learning\_rate \\
+Circles & VQC, classical layer & feature\_scale=1, learning\_rate=0.01, patience=30 & 81.5\% &  \\
+Circles & VQC, unscaled features & learning\_rate=0.03, patience=30, dropout=0.15 & 72.2\% &  \\
+Circles & VQC, linear readout & feature\_scale=0.5, learning\_rate=0.03, patience=30 & 82.0\% & learning\_rate \\
+Circles & Frozen circuit, linear readout & feature\_scale=0.2, learning\_rate=0.03, patience=30 & 73.3\% & learning\_rate \\
+Breast cancer & Hybrid VQC & feature\_scale=1, learning\_rate=0.01, patience=10 & 88.1\% &  \\
+Breast cancer & QSVM, tuned ZZ & feature\_scale=0.1, regularization=10000 & 88.5\% & regularization \\
+Breast cancer & QSVM, fixed ZZ & regularization=0.452 & 62.8\% &  \\
+Breast cancer & QSVM, adaptive ZZ & alignment\_steps=100, alignment\_learning\_rate=0.05, regularization=100 & 87.5\% & alignment\_steps \\
+Breast cancer & QSVM, tuned angle & feature\_scale=2, regularization=10000 & 89.7\% & regularization \\
+Breast cancer & RBF-SVM & feature\_scale=2, regularization=10000 & 89.7\% & regularization \\
+Breast cancer & Logistic regression & regularization=1000 & 88.7\% & regularization \\
+Breast cancer & MLP & feature\_scale=1, learning\_rate=0.01, patience=30 & 89.7\% &  \\
+Breast cancer & VQC, frozen circuit & feature\_scale=0.2, learning\_rate=0.03, patience=30 & 83.6\% & learning\_rate \\
+Breast cancer & VQC, classical layer & feature\_scale=1, learning\_rate=0.01, patience=30 & 90.3\% &  \\
+Breast cancer & VQC, unscaled features & learning\_rate=0.003, patience=10, dropout=0.15 & 62.6\% &  \\
+Breast cancer & VQC, linear readout & feature\_scale=1, learning\_rate=0.03, patience=30 & 87.0\% & learning\_rate \\
+Breast cancer & Frozen circuit, linear readout & feature\_scale=2, learning\_rate=0.03, patience=10 & 76.0\% & feature\_scale, learning\_rate \\
+\bottomrule
+\end{tabular}

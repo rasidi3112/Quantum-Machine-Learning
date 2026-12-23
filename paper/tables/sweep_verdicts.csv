@@ -1,0 +1,7 @@
+dataset,verdict,kernels,accuracy_mean,accuracy_min,accuracy_max,loss_mean,loss_max
+moons,healthy,510,0.836732,0.5665,0.945,0.0865108,0.3605
+moons,near-identity,150,0.559273,0.482,0.691,0.358977,0.4365
+circles,healthy,510,0.697086,0.5005,0.8415,0.126527,0.3215
+circles,near-identity,150,0.62293,0.4815,0.7995,0.20077,0.3485
+breast_cancer,healthy,569,0.88181,0.3875,0.9875,0.0737698,0.5375
+breast_cancer,near-identity,91,0.577198,0.4,0.75,0.377198,0.575
