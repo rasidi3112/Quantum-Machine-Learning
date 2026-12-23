@@ -28,8 +28,8 @@ A study with 30 new seeds, three datasets and a protocol committed before the ma
 
 ### Changed
 
-- The trained circuit layers are applied as one matrix, about ten times faster than gate by gate and tested
-  against PennyLane.
+- The trained circuit layers are applied as one matrix, which is faster than gate by gate and tested against
+  PennyLane.
 - `model.kernel_regularization` is now `model.regularization`. `data.feature_scale` replaces
   `model.kernel_bandwidth`.
 - Runs save `metrics.json`, `diagnostics.png` and `weights.pt` or `model.pkl` for every model.

@@ -20,7 +20,7 @@ Experiments are configured in YAML. Omitted keys take their defaults, which equa
 | `extra_test_samples` | 0 | Further independent test samples; synthetic datasets only |
 | `pool` | `all` | `breast_cancer` only: `all` rows, or the disjoint `tuning` (171) or `evaluation` (398) rows |
 
-`feature_scale` is the most important setting for every model on angle-encoded data. It sets the
+`feature_scale` has a large effect on every model that encodes features as rotation angles. It sets the
 bandwidth of the quantum kernels and, with `svm_gamma: 1`, of the RBF kernel.
 
 ## `model`

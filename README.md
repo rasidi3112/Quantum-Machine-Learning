@@ -26,8 +26,8 @@ of Hybrid Variational Classifiers on NISQ Simulators* ([Zenodo](https://doi.org/
 > [!IMPORTANT]
 > **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a bug in
 > release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ kernel still fails on this
-> pipeline, because its features are far too large for the circuit. With a tuned feature scale it matches the
-> VQC or exceeds it on moons and circles and varies less between seeds, so the paper's conclusion that
+> pipeline, because its features are far too large for the circuit. On moons and circles, a tuned feature
+> scale makes it match or exceed the VQC and vary less between seeds, so the paper's conclusion that
 > quantum kernels are the unstable model does not hold. See [docs/paper_alignment.md](docs/paper_alignment.md).
 
 ---
@@ -57,8 +57,8 @@ candidates on separate seeds, and the [protocol](docs/protocol.md) was fixed bef
 - **The ZZFeatureMap fails because of the feature scale**, to which it is unusually sensitive. Tuning the scale
   adds <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
 - **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** The VQC is worse on two datasets.
-- **Training the circuit helps on moons** (<!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over a frozen random circuit) but not
-  measurably on circles. A classical layer of the same size does as well on both.
+- **Training the circuit helps on moons** (<!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over a frozen random circuit, perhaps less with a
+  wider tuning grid) but not on circles. A classical layer of the same size does as well on both.
 - **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
   <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles.
 - breast_cancer decides little: its splits share samples, so only large differences are detectable.
@@ -140,7 +140,7 @@ and `logreg`. All options are described in [docs/configuration.md](docs/configur
 python -m qml_app.main report
 ```
 
-This uses the raw results in `results/study/raw/` and also fills in every number on this page.
+This uses the raw results in `results/study/raw/` and also fills in the results on this page.
 
 ### 4. Repeat the study
 

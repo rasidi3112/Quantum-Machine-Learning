@@ -40,7 +40,7 @@ dissimilar even to their neighbours. The features that enter the circuit have ty
 <!--n:features/breast_cancer/maximum-->1992<!--/n--> on breast_cancer, and the map multiplies pairs of them
 into rotation angles that wrap many times around the circle. The angles were meant for inputs in (0, 2π].
 
-Mean accuracy of the ZZ kernel over 30 seeds when all features are multiplied by one factor:
+Mean accuracy of the ZZ kernel over 30 seeds at different feature scales, with C as tuned:
 
 | Feature scale | 0.02 | 0.05 | 0.1 | 0.2 | 0.5 | 1 | unscaled |
 |---|---|---|---|---|---|---|---|
