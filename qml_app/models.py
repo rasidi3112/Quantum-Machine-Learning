@@ -7,7 +7,6 @@ from typing import Literal, Protocol
 
 import joblib
 import numpy as np
-import pennylane as qml
 import torch
 from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC
@@ -20,7 +19,7 @@ from qml_app.kernels import (
     KernelDiagnostics,
     diagnose_kernel,
 )
-from qml_app.qnn_layers import build_variational_circuit
+from qml_app.qnn_layers import VQC_ENCODINGS, CircuitLayers, build_state_circuit
 
 _ACTIVATIONS = {"relu": nn.ReLU, "silu": nn.SiLU}
 
@@ -30,22 +29,6 @@ Embedding = Literal["quantum", "frozen", "classical", "none"]
 class Classifier(Protocol):
     def decision_function(self, features: np.ndarray) -> np.ndarray:
         """One score per row; scores >= 0 predict class 1."""
-
-
-def _build_embedding(kind: Embedding, n_qubits: int, cfg: ModelConfig) -> nn.Module:
-    if kind == "none":
-        return nn.Identity()
-    if kind == "classical":
-        return nn.Sequential(
-            nn.Linear(n_qubits, n_qubits),
-            nn.Tanh(),
-            nn.Linear(n_qubits, n_qubits, bias=False),
-            nn.Tanh(),
-        )
-    circuit, weight_shapes = build_variational_circuit(
-        cfg.vqc_encoding, n_qubits, cfg.feature_layers, cfg.variational_layers, cfg.shots
-    )
-    return qml.qnn.TorchLayer(circuit, weight_shapes).requires_grad_(kind == "quantum")
 
 
 class HybridVariationalClassifier(nn.Module):
@@ -59,7 +42,25 @@ class HybridVariationalClassifier(nn.Module):
 
     def __init__(self, n_qubits: int, cfg: ModelConfig, embedding: Embedding = "quantum") -> None:
         super().__init__()
-        self.embedding = _build_embedding(embedding, n_qubits, cfg)
+        if cfg.shots is not None:
+            raise ValueError(
+                "model.shots applies to quantum kernels; networks are trained exactly."
+            )
+        self._encode = None
+        self.embedding: nn.Module = nn.Identity()
+        if embedding == "classical":
+            self.embedding = nn.Sequential(
+                nn.Linear(n_qubits, n_qubits),
+                nn.Tanh(),
+                nn.Linear(n_qubits, n_qubits, bias=False),
+                nn.Tanh(),
+            )
+        elif embedding != "none":
+            encoding = VQC_ENCODINGS[cfg.vqc_encoding]
+            self._encode = build_state_circuit(encoding, n_qubits, cfg.feature_layers)
+            self.embedding = CircuitLayers(cfg.variational_layers, n_qubits)
+        self._trains_embedding = embedding in ("quantum", "classical")
+        self.embedding.requires_grad_(self._trains_embedding)
         if cfg.hidden_dim == 0:
             self.readout: nn.Module = nn.Linear(n_qubits, 1)
         else:
@@ -70,8 +71,18 @@ class HybridVariationalClassifier(nn.Module):
                 nn.Linear(cfg.hidden_dim, 1),
             )
 
+    @torch.no_grad()
+    def fixed_part(self, x: torch.Tensor) -> torch.Tensor:
+        """Everything before the first trained parameter, evaluated once per training run."""
+        if self._encode is not None:
+            x = self._encode(x).to(torch.complex64)
+        return x if self._trains_embedding else self.embedding(x)
+
+    def trained_part(self, x: torch.Tensor) -> torch.Tensor:
+        return self.readout(self.embedding(x) if self._trains_embedding else x).squeeze(-1)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.readout(self.embedding(x).to(x.dtype)).squeeze(-1)
+        return self.trained_part(self.fixed_part(x))
 
     @torch.no_grad()
     def decision_function(self, features: np.ndarray) -> np.ndarray:

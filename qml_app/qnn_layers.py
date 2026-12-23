@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable
-from itertools import combinations
+from functools import reduce
+from itertools import combinations, product
 
 import pennylane as qml
 import torch
+from torch import nn
 
 
 def rotation_encoding(x: torch.Tensor, n_qubits: int, layers: int) -> None:
@@ -68,21 +70,57 @@ def vqc_ansatz(x, weights, encoding: str, n_qubits: int, feature_layers: int) ->
     qml.StronglyEntanglingLayers(weights, wires=range(n_qubits))
 
 
-def build_variational_circuit(
-    encoding: str, n_qubits: int, feature_layers: int, variational_layers: int, shots: int | None
-) -> tuple[qml.QNode, dict[str, tuple[int, ...]]]:
-    """QNode returning <Z_i> of every qubit after the VQC circuit."""
-    device = qml.device("default.qubit", wires=n_qubits)
+def _rotations(angles: torch.Tensor) -> torch.Tensor:
+    """Matrices of Rot(phi, theta, omega) = RZ(omega) RY(theta) RZ(phi), shape (..., 2, 2)."""
+    phi, theta, omega = (angles / 2).unbind(-1)
+    cosine, sine = torch.cos(theta), torch.sin(theta)
+    entries = (
+        cosine * torch.exp(-1j * (phi + omega)),
+        -sine * torch.exp(1j * (phi - omega)),
+        sine * torch.exp(1j * (omega - phi)),
+        cosine * torch.exp(1j * (phi + omega)),
+    )
+    return torch.stack(entries, dim=-1).unflatten(-1, (2, 2))
 
-    def circuit(inputs, weights):
-        vqc_ansatz(inputs, weights, encoding, n_qubits, feature_layers)
-        return [qml.expval(qml.PauliZ(wire)) for wire in range(n_qubits)]
 
-    diff_method = "backprop" if shots is None else "parameter-shift"
-    qnode = qml.QNode(circuit, device, interface="torch", diff_method=diff_method)
-    if shots is not None:
-        qnode = qml.set_shots(qnode, shots=shots)
-    return qnode, {"weights": (variational_layers, n_qubits, 3)}
+def _cnot_ring(n_qubits: int, distance: int) -> torch.Tensor:
+    """Row order of a register after CNOT(i, i + distance) on every qubit i in turn."""
+    order = torch.arange(2**n_qubits)
+    for control in range(n_qubits):
+        control_bit = n_qubits - 1 - control
+        target_bit = n_qubits - 1 - (control + distance) % n_qubits
+        source = torch.arange(2**n_qubits)
+        source = source ^ (((source >> control_bit) & 1) << target_bit)
+        order = order[source]
+    return order
+
+
+class CircuitLayers(nn.Module):
+    """Trainable part of the VQC: PennyLane's StronglyEntanglingLayers, then <Z_i> per qubit.
+
+    The layers are one unitary for a whole batch of statevectors, and the data encoding before
+    them has no trained parameters. Simulating them this way is exact and much faster than
+    running the circuit gate by gate for every batch.
+    """
+
+    def __init__(self, n_layers: int, n_qubits: int) -> None:
+        super().__init__()
+        self.weights = nn.Parameter(torch.empty(n_layers, n_qubits, 3).uniform_(0, 2 * math.pi))
+        distances = [layer % (n_qubits - 1) + 1 for layer in range(n_layers)]
+        self.register_buffer("rings", torch.stack([_cnot_ring(n_qubits, d) for d in distances]))
+        bits = torch.tensor(list(product((0, 1), repeat=n_qubits)))
+        self.register_buffer("signs", 1.0 - 2.0 * bits)
+
+    def unitary(self) -> torch.Tensor:
+        total = None
+        for rotations, ring in zip(_rotations(self.weights), self.rings, strict=True):
+            layer = reduce(torch.kron, rotations.unbind(0))[ring]
+            total = layer if total is None else layer @ total
+        return total
+
+    def forward(self, states: torch.Tensor) -> torch.Tensor:
+        final = states @ self.unitary().T
+        return (final.real**2 + final.imag**2) @ self.signs
 
 
 def build_state_circuit(

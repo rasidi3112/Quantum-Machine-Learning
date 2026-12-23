@@ -6,10 +6,10 @@ import copy
 
 import torch
 from torch import nn
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, TensorDataset
 
 from qml_app.config import TrainingConfig
-from qml_app.data import DataSplits, Split, make_loader
+from qml_app.data import DataSplits, Split
 from qml_app.models import HybridVariationalClassifier
 from qml_app.utils.logging_utils import get_logger
 
@@ -34,30 +34,25 @@ def resolve_device(preference: str) -> torch.device:
     return torch.device(preference)
 
 
-def _apply_fixed_embedding(model: HybridVariationalClassifier, split: Split) -> Split:
-    """Replace the features by the outputs of an embedding that is not trained."""
-    model.eval()
-    with torch.no_grad():
-        outputs = model.embedding(torch.as_tensor(split.features, dtype=torch.float32))
-    return Split(outputs.numpy(), split.labels)
-
-
 def _run_epoch(
-    model: nn.Module,
+    model: HybridVariationalClassifier,
     loader: DataLoader,
     criterion: nn.Module,
     device: torch.device,
     optimizer: torch.optim.Optimizer | None = None,
     gradient_clip: float | None = None,
 ) -> tuple[float, float]:
-    """Run one pass and return mean loss and accuracy; trains if given an optimizer."""
+    """Run one pass and return mean loss and accuracy; trains if given an optimizer.
+
+    ``loader`` yields outputs of ``model.fixed_part``.
+    """
     training = optimizer is not None
     model.train(training)
     total_loss, correct, count = 0.0, 0, 0
     with torch.set_grad_enabled(training):
-        for features, targets in loader:
-            features, targets = features.to(device), targets.to(device)
-            logits = model(features).reshape(-1)
+        for inputs, targets in loader:
+            inputs, targets = inputs.to(device), targets.to(device)
+            logits = model.trained_part(inputs)
             loss = criterion(logits, targets)
             if optimizer is not None:
                 optimizer.zero_grad()
@@ -81,13 +76,16 @@ def train_network(
     """
     logger = get_logger()
     device = resolve_device(cfg.device)
-    train, val, trained = splits.train, splits.val, model
-    if not any(p.requires_grad for p in model.embedding.parameters()):
-        train, val = (_apply_fixed_embedding(model, split) for split in (train, val))
-        trained = model.readout
     model.to(device)
-    train_loader = make_loader(train, cfg.batch_size, shuffle=True, seed=seed)
-    val_loader = make_loader(val, cfg.batch_size, shuffle=False)
+
+    def loader(split: Split, shuffle: bool) -> DataLoader:
+        features = torch.as_tensor(split.features, dtype=torch.float32, device=device)
+        labels = torch.as_tensor(split.labels, dtype=torch.float32)
+        dataset = TensorDataset(model.fixed_part(features).cpu(), labels)
+        generator = torch.Generator().manual_seed(seed)
+        return DataLoader(dataset, cfg.batch_size, shuffle=shuffle, generator=generator)
+
+    train_loader, val_loader = loader(splits.train, shuffle=True), loader(splits.val, shuffle=False)
 
     criterion = nn.BCEWithLogitsLoss()
     optimizer = _OPTIMIZERS[cfg.optimizer](
@@ -106,9 +104,9 @@ def train_network(
 
     for epoch in range(1, cfg.epochs + 1):
         train_loss, train_acc = _run_epoch(
-            trained, train_loader, criterion, device, optimizer, cfg.gradient_clip
+            model, train_loader, criterion, device, optimizer, cfg.gradient_clip
         )
-        val_loss, val_acc = _run_epoch(trained, val_loader, criterion, device)
+        val_loss, val_acc = _run_epoch(model, val_loader, criterion, device)
         for key, value in zip(history, (train_loss, val_loss, train_acc, val_acc), strict=True):
             history[key].append(value)
         if scheduler is not None:

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import numpy as np
+import pennylane as qml
 import pytest
 import torch
 
 from qml_app.config import ModelConfig, TrainingConfig
 from qml_app.data import DataConfig, prepare_data
 from qml_app.models import HybridVariationalClassifier
+from qml_app.qnn_layers import vqc_ansatz
 from qml_app.training import train_network
 from qml_app.utils.seed import set_global_seed
 
@@ -37,11 +39,28 @@ def test_confident_scores_stay_distinct():
     assert len(np.unique(scores)) == 50
 
 
-@pytest.mark.parametrize("shots", [None, 100])
-def test_gradients_reach_quantum_weights(shots):
-    model = HybridVariationalClassifier(4, ModelConfig(shots=shots, variational_layers=1))
-    model(torch.randn(3, 4)).sum().backward()
-    assert model.embedding.weights.grad.abs().sum() > 0
+def pennylane_vqc(encoding: str):
+    """The VQC circuit simulated gate by gate, as reference for ``CircuitLayers``."""
+
+    @qml.qnode(qml.device("default.qubit", wires=4), interface="torch", diff_method="backprop")
+    def circuit(x, weights):
+        vqc_ansatz(x, weights, encoding, 4, 2)
+        return [qml.expval(qml.PauliZ(wire)) for wire in range(4)]
+
+    return lambda x, weights: torch.stack(circuit(x, weights), dim=-1)
+
+
+@pytest.mark.parametrize("encoding", ["rotation", "ising"])
+def test_circuit_and_gradients_match_pennylane(encoding):
+    model = HybridVariationalClassifier(4, ModelConfig(vqc_encoding=encoding))
+    x, probe = torch.randn(6, 4), torch.randn(6, 4)
+    outputs = model.embedding(model.fixed_part(x))
+    (gradient,) = torch.autograd.grad((outputs * probe).sum(), model.embedding.weights)
+    weights = model.embedding.weights.detach().double().requires_grad_(True)
+    expected = pennylane_vqc(encoding)(x.double(), weights)
+    torch.testing.assert_close(outputs, expected.float(), atol=1e-5, rtol=0)
+    (expected_gradient,) = torch.autograd.grad((expected * probe).sum(), weights)
+    torch.testing.assert_close(gradient, expected_gradient.float(), atol=1e-5, rtol=0)
 
 
 def test_training_reduces_loss_and_is_deterministic():
@@ -94,6 +113,11 @@ def test_history_describes_the_whole_model(embedding):
     labels = torch.as_tensor(splits.val.labels, dtype=torch.float32)
     loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, labels).item()
     assert min(abs(loss - value) for value in history["val_loss"]) < 1e-5
+
+
+def test_finite_shots_are_rejected():
+    with pytest.raises(ValueError, match="kernels"):
+        HybridVariationalClassifier(4, ModelConfig(shots=100))
 
 
 def test_linear_readout_has_no_hidden_layer():

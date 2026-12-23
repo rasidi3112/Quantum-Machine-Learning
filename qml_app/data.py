@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 
 import numpy as np
-import torch
 from scipy.spatial.distance import cdist
 from scipy.special import logsumexp
 from sklearn.datasets import load_breast_cancer, make_circles, make_moons
@@ -13,7 +12,6 @@ from sklearn.decomposition import PCA
 from sklearn.model_selection import StratifiedKFold, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import MinMaxScaler, PolynomialFeatures, RobustScaler, StandardScaler
-from torch.utils.data import DataLoader, TensorDataset
 
 from qml_app.config import DataConfig
 
@@ -136,12 +134,3 @@ def bayes_accuracy(cfg: DataConfig, n_samples: int = 50_000, seed: int = 0) -> f
     log_density = -cdist(x, points, "sqeuclidean") / (2 * cfg.noise**2)
     scores = [logsumexp(log_density[:, labels == label], axis=1) for label in (0, 1)]
     return float(((scores[1] > scores[0]) == y).mean())
-
-
-def make_loader(split: Split, batch_size: int, shuffle: bool, seed: int = 0) -> DataLoader:
-    dataset = TensorDataset(
-        torch.as_tensor(split.features, dtype=torch.float32),
-        torch.as_tensor(split.labels, dtype=torch.float32),
-    )
-    generator = torch.Generator().manual_seed(seed)
-    return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, generator=generator)

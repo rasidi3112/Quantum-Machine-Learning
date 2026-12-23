@@ -71,7 +71,7 @@ class DataConfig:
 
 @dataclass
 class ModelConfig:
-    shots: int | None = None
+    shots: int | None = None  # quantum kernels only
     feature_layers: int = 2
     # Hybrid VQC
     vqc_encoding: Literal["rotation", "ising"] = "rotation"

@@ -17,7 +17,7 @@ data:
   pool: all                      # breast_cancer only: all | tuning | evaluation
 
 model:
-  shots: null                    # null: exact simulation; integer: finite measurements
+  shots: null                    # kernels: null for exact simulation, or measurements per entry
   feature_layers: 2
   variational_layers: 3
   vqc_encoding: rotation         # rotation (RZ-RY-RX, paper) | ising (release 1.0.0)

@@ -25,6 +25,7 @@ from qml_app.data import bayes_accuracy, prepare_data
 from qml_app.evaluation import write_json
 from qml_app.stats import holm, mean_interval, paired_comparison
 from qml_app.study import Study, load_rows
+from qml_app.utils.config_utils import override
 
 DOCUMENTS = (
     "README.md",
@@ -146,6 +147,23 @@ def tuning_table(results: Results) -> pd.DataFrame:
                 "accuracy": accuracy[dataset, name].max(),
                 "hyperparameters": ", ".join(f"{k.split('.')[1]}={v:g}" for k, v in params.items()),
                 "at_grid_edge": ", ".join(edges),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def feature_table(results: Results) -> pd.DataFrame:
+    """Size of the unscaled features on the training splits of the main runs."""
+    rows = []
+    for dataset in results.study.datasets:
+        cfg = results.study.config(dataset, "zz-fixed", {}, pool="evaluation")
+        cfg = override(cfg, {"data.extra_test_samples": 0})
+        features = [prepare_data(cfg.data, seed).train.features for seed in results.study.seeds]
+        rows.append(
+            {
+                "dataset": dataset,
+                "rms": np.mean([np.sqrt((x**2).mean()) for x in features]),
+                "median_maximum": np.median([np.abs(x).max() for x in features]),
             }
         )
     return pd.DataFrame(rows)
@@ -341,6 +359,9 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
         numbers[f"{key}/mean"] = f"{r.off_diagonal_mean:.4f}"
         numbers[f"{key}/std"] = f"{r.off_diagonal_std:.4f}"
         numbers[f"{key}/rank"] = f"{r.relative_rank_min:.2f}–{r.relative_rank_max:.2f}"
+    for r in tables["feature_size"].itertuples():
+        numbers[f"features/{r.dataset}/rms"] = f"{r.rms:.2g}"
+        numbers[f"features/{r.dataset}/maximum"] = f"{r.median_maximum:.2g}"
     for r in tables["diagnostic_correlations"].itertuples():
         numbers[f"spearman/{r.dataset}/{r.diagnostic}"] = f"{r.spearman_mean:+.2f}"
     for r in tables["replication"].itertuples():
@@ -389,6 +410,7 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "primary_comparisons": primary_table(results),
         "exploratory_comparisons": comparison_table(results, study.exploratory),
         "tuned_hyperparameters": tuning_table(results),
+        "feature_size": feature_table(results),
         "robustness": robustness_table(results),
         "robustness_by_c": regularization_table(results),
         "scale_sweep": sweep_table(results),
@@ -422,7 +444,10 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
     hours = sum(stage["minutes"] for stage in environment.values()) / 60
     numbers["environment/hours"] = f"{hours:.1f}"
     write_json(numbers, output / "numbers.json")
-    markdown = {name: _markdown(table) for name, table in overviews.items()}
+    tuning = tables["tuned_hyperparameters"].assign(
+        accuracy=lambda t: t["accuracy"].map("{:.1%}".format)
+    )
+    markdown = {name: _markdown(table) for name, table in (overviews | {"tuning": tuning}).items()}
     for path in (root / name for name in DOCUMENTS if (root / name).exists()):
         text = path.read_text(encoding="utf-8")
         path.write_text(refresh_document(text, numbers, markdown), encoding="utf-8")

@@ -117,7 +117,7 @@ def test_report_writes_everything_and_fills_documents(results, tmp_path):
         "Accuracy <!--n:main/moons/vqc/accuracy-->0%<!--/n-->\n<!--t:accuracy-->old<!--/t-->\n"
     )
     build_report(results.study, results.path, tmp_path / "paper", root=tmp_path)
-    assert len(list((tmp_path / "paper" / "tables").glob("*.csv"))) == 11
+    assert len(list((tmp_path / "paper" / "tables").glob("*.csv"))) == 12
     names = {p.stem for p in (tmp_path / "paper" / "figures").glob("*.pdf")}
     assert names == {p.stem for p in (tmp_path / "paper" / "figures").glob("*.png")}
     assert len(names) == 6
