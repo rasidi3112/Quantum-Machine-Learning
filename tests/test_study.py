@@ -54,7 +54,7 @@ def test_design_is_consistent():
     study = load_study(DESIGN)
     assert study.seeds == list(range(2001, 2031))
     assert {len(arm.candidates) for arm in study.arms.values()} == {30}
-    assert {name for pair in study.primary for name in pair} <= set(study.arms)
+    assert {name for pair in study.primary + study.exploratory for name in pair} <= set(study.arms)
     assert not set(study.tuning_seeds) & set(study.seeds)
 
 

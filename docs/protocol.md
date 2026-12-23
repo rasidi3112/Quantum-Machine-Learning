@@ -94,7 +94,8 @@ Six differences are tested on each of the three datasets:
 | RQ3, training the circuit | `vqc` − `vqc-frozen` |
 | RQ3, circuit against classical layer | `vqc` − `vqc-classical` |
 
-Everything else is exploratory and labelled as such.
+Everything else is exploratory and labelled as such. The eight exploratory comparisons are listed in the
+design file.
 
 ## 6. Statistics
 
@@ -163,4 +164,5 @@ since evaluated once per fit instead of once per epoch, which only saves time.
 
 ## 10. Changes after the first version
 
-None.
+1. *While tuning was running, before any main run:* the eight exploratory comparisons were listed in the
+   design file, so that they cannot be picked by their results.

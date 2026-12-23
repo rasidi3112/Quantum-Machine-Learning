@@ -97,6 +97,16 @@ primary:
   - [vqc, zz-tuned]                     # RQ2
   - [vqc, vqc-frozen]                   # RQ3: training the circuit
   - [vqc, vqc-classical]                # RQ3: a classical layer instead of the circuit
+# Listed before the main runs, reported with unadjusted p-values.
+exploratory:
+  - [angle, zz-tuned]                   # product map against entangling map
+  - [zz-adaptive, zz-tuned]             # trained bandwidths against one tuned scale
+  - [vqc, vqc-raw]                      # feature scale in the VQC
+  - [vqc, mlp]                          # circuit against no embedding
+  - [vqc-linear, vqc-frozen-linear]     # training the circuit under a linear readout
+  - [vqc, vqc-linear]                   # hidden layer of the readout
+  - [mlp, rbf]
+  - [logreg, rbf]
 equivalence_margin: 0.02
 
 robustness:                             # RQ4, exploratory

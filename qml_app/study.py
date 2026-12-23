@@ -85,6 +85,7 @@ class Study:
     folds: int
     arms: dict[str, Arm]
     primary: list[tuple[str, str]]
+    exploratory: list[tuple[str, str]]
     equivalence_margin: float
     robustness: RobustnessDesign
     kernels: KernelDesign
@@ -120,6 +121,7 @@ def load_study(path: Path) -> Study:
         folds=raw["tuning"]["folds"],
         arms=arms,
         primary=[tuple(pair) for pair in raw["primary"]],
+        exploratory=[tuple(pair) for pair in raw["exploratory"]],
         equivalence_margin=raw["equivalence_margin"],
         robustness=RobustnessDesign(**raw["robustness"]),
         kernels=KernelDesign(**raw["kernels"]),
