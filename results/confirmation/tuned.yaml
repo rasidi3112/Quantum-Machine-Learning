@@ -1,0 +1,63 @@
+moons:
+  vqc:
+    data.feature_scale: 0.1
+    training.learning_rate: 0.01
+    training.patience: 300
+  zz-tuned:
+    data.feature_scale: 0.02
+    model.regularization: 1000000
+  zz-fixed:
+    model.regularization: 1.684
+  rbf:
+    data.feature_scale: 0.2
+    model.regularization: 100000
+  vqc-frozen:
+    data.feature_scale: 0.1
+    training.learning_rate: 0.01
+    training.patience: 300
+  vqc-classical:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.01
+    training.patience: 100
+circles:
+  vqc:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.01
+    training.patience: 100
+  zz-tuned:
+    data.feature_scale: 0.1
+    model.regularization: 1
+  zz-fixed:
+    model.regularization: 0.3525
+  rbf:
+    data.feature_scale: 1.0
+    model.regularization: 0.1
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.01
+    training.patience: 100
+  vqc-classical:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 30
+breast_cancer:
+  vqc:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 300
+  zz-tuned:
+    data.feature_scale: 0.1
+    model.regularization: 1000000
+  zz-fixed:
+    model.regularization: 0.5212
+  rbf:
+    data.feature_scale: 1.0
+    model.regularization: 100000
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 300
+  vqc-classical:
+    data.feature_scale: 0.5
+    training.learning_rate: 0.01
+    training.patience: 100

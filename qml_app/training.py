@@ -1,182 +1,134 @@
+"""Training loop of the hybrid VQC and its ablations."""
+
 from __future__ import annotations
 
-import json
-from pathlib import Path
-from typing import Dict, List
+import copy
 
-import numpy as np # type: ignore
-import torch # type: ignore
-import torch.nn as nn # type: ignore
-from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn # type: ignore
-from torch.utils.data import DataLoader # type: ignore
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
 
 from qml_app.config import TrainingConfig
+from qml_app.data import DataSplits, Split
 from qml_app.models import HybridVariationalClassifier
-from qml_app.utils.logging_utils import init_logger # type: ignore
+from qml_app.utils.logging_utils import get_logger
 
+History = dict[str, list[float]]
+
+_OPTIMIZERS = {"adam": torch.optim.Adam, "adamw": torch.optim.AdamW}
 
 
 def resolve_device(preference: str) -> torch.device:
-    preference = preference.lower()
-    if preference == "cpu":
-        return torch.device("cpu")
-    if preference == "cuda":
-        if torch.cuda.is_available():
-            return torch.device("cuda")
-        raise RuntimeError("CUDA tidak tersedia.")
+    """Select the torch device.
+
+    The simulator needs complex double precision, which MPS lacks, so Apple
+    Silicon always falls back to the CPU, as in the paper's experiments.
+    """
     if preference == "mps":
-        if torch.backends.mps.is_available():
-        
-            print("⚠️ MPS terdeteksi tapi belum stabil untuk QML — menggunakan CPU sebagai gantinya.")
-            return torch.device("cpu")
-        raise RuntimeError("MPS tidak tersedia.")
-    
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    
-    return torch.device("cpu")
-
-
-
-
-def train_variational_model(
-    model: HybridVariationalClassifier,
-    dataloaders: Dict[str, DataLoader],
-    config: TrainingConfig,
-    artifacts_dir: Path,
-) -> Dict[str, List[float]]:
-    logger = init_logger()
-    device = resolve_device(config.device)
-    logger.info(f"Menggunakan device: [bold]{device}[/bold]")
-
-    model.to(device)
-    criterion = nn.BCEWithLogitsLoss()
-    optimizer = torch.optim.AdamW(
-        model.parameters(),
-        lr=config.learning_rate,
-        weight_decay=config.weight_decay,
-    )
-    scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-    optimizer, mode="min", factor=0.5, patience=max(2, config.patience // 2)
-)
-
-
-    best_val_loss = float("inf")
-    best_state_dict = None
-    patience_counter = 0
-
-    history = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
-
-    progress = Progress(
-        TextColumn("[bold blue]{task.description}"),
-        BarColumn(),
-        "[progress.percentage]{task.percentage:>3.0f}%",
-        "•",
-        TimeRemainingColumn(),
-    )
-
-    with progress:
-        train_task = progress.add_task("Training VQC", total=config.epochs)
-
-        for epoch in range(1, config.epochs + 1):
-            train_loss, train_correct, train_count = _run_epoch(
-                model,
-                dataloaders["train"],
-                criterion,
-                optimizer,
-                device,
-                train_mode=True,
-                grad_clip=config.gradient_clip,
-            )
-
-            val_loss, val_correct, val_count = _run_epoch(
-                model,
-                dataloaders["val"],
-                criterion,
-                optimizer,
-                device,
-                train_mode=False,
-            )
-
-            train_acc = train_correct / train_count
-            val_acc = val_correct / val_count
-
-            history["train_loss"].append(train_loss)
-            history["val_loss"].append(val_loss)
-            history["train_acc"].append(train_acc)
-            history["val_acc"].append(val_acc)
-
-            scheduler.step(val_loss)
-
-            logger.info(
-                f"Epoch {epoch:03d} | "
-                f"Loss (train/val): {train_loss:.4f}/{val_loss:.4f} | "
-                f"Acc (train/val): {train_acc:.4f}/{val_acc:.4f}"
-            )
-
-            progress.update(train_task, advance=1)
-
-            if val_loss + config.min_delta < best_val_loss:
-                best_val_loss = val_loss
-                best_state_dict = model.state_dict()
-                patience_counter = 0
-            else:
-                patience_counter += 1
-                if patience_counter >= config.patience:
-                    logger.warning("Early stopping dipicu.")
-                    break
-
-    if best_state_dict is not None:
-        model.load_state_dict(best_state_dict)
-
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
-    history_path = artifacts_dir / "training_history.json"
-    with history_path.open("w", encoding="utf-8") as fp:
-        json.dump(history, fp, indent=2)
-
-    torch.save(model.state_dict(), artifacts_dir / "vqc_weights.pt")
-    logger.info(f"Model tersimpan di {artifacts_dir / 'vqc_weights.pt'}")
-    return history
+        get_logger().warning("MPS lacks complex128 support; using the CPU instead.")
+        return torch.device("cpu")
+    if preference == "cuda" and not torch.cuda.is_available():
+        raise RuntimeError("training.device is 'cuda' but no CUDA device is available.")
+    if preference == "auto":
+        preference = "cuda" if torch.cuda.is_available() else "cpu"
+    return torch.device(preference)
 
 
 def _run_epoch(
     model: HybridVariationalClassifier,
     loader: DataLoader,
     criterion: nn.Module,
-    optimizer: torch.optim.Optimizer,
     device: torch.device,
-    train_mode: bool,
-    grad_clip: float | None = None,
-):
-    if train_mode:
-        model.train()
-    else:
-        model.eval()
+    optimizer: torch.optim.Optimizer | None = None,
+    gradient_clip: float | None = None,
+) -> tuple[float, float]:
+    """Run one pass and return mean loss and accuracy; trains if given an optimizer.
 
-    epoch_loss = 0.0
-    correct = 0
-    total = 0
-
-    for batch_idx, (features, targets) in enumerate(loader, start=1):
-        features = features.to(device)
-        targets = targets.to(device)
-
-        with torch.set_grad_enabled(train_mode):
-            logits = model(features)
+    ``loader`` yields outputs of ``model.fixed_part``.
+    """
+    training = optimizer is not None
+    model.train(training)
+    total_loss, correct, count = 0.0, 0, 0
+    with torch.set_grad_enabled(training):
+        for inputs, targets in loader:
+            inputs, targets = inputs.to(device), targets.to(device)
+            logits = model.trained_part(inputs)
             loss = criterion(logits, targets)
-
-            if train_mode:
+            if optimizer is not None:
                 optimizer.zero_grad()
                 loss.backward()
-                if grad_clip is not None:
-                    torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+                if gradient_clip is not None:
+                    nn.utils.clip_grad_norm_(model.parameters(), gradient_clip)
                 optimizer.step()
+            total_loss += loss.item() * len(targets)
+            correct += int(((logits >= 0) == targets.bool()).sum())
+            count += len(targets)
+    return total_loss / count, correct / count
 
-        epoch_loss += loss.item() * features.size(0)
 
-        preds = (torch.sigmoid(logits) >= 0.5).long()
-        correct += (preds.squeeze() == targets.long()).sum().item()
-        total += features.size(0)
+def train_network(
+    model: HybridVariationalClassifier, splits: DataSplits, cfg: TrainingConfig, seed: int
+) -> History:
+    """Train in place and restore the best checkpoint.
 
-    epoch_loss /= total
-    return epoch_loss, correct, total
+    Early stopping monitors the validation loss. The checkpoint maximises
+    ``cfg.checkpoint_metric``; ties in accuracy are broken by validation loss.
+    """
+    logger = get_logger()
+    device = resolve_device(cfg.device)
+    model.to(device)
+
+    def loader(split: Split, shuffle: bool) -> DataLoader:
+        features = torch.as_tensor(split.features, dtype=torch.float32, device=device)
+        labels = torch.as_tensor(split.labels, dtype=torch.float32)
+        dataset = TensorDataset(model.fixed_part(features).cpu(), labels)
+        generator = torch.Generator().manual_seed(seed)
+        return DataLoader(dataset, cfg.batch_size, shuffle=shuffle, generator=generator)
+
+    train_loader, val_loader = loader(splits.train, shuffle=True), loader(splits.val, shuffle=False)
+
+    criterion = nn.BCEWithLogitsLoss()
+    optimizer = _OPTIMIZERS[cfg.optimizer](
+        model.parameters(), lr=cfg.learning_rate, betas=(0.9, 0.999), weight_decay=cfg.weight_decay
+    )
+    scheduler = None
+    if cfg.lr_scheduler == "plateau":
+        scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
+            optimizer, factor=0.5, patience=max(2, cfg.patience // 2)
+        )
+
+    history: History = {"train_loss": [], "val_loss": [], "train_acc": [], "val_acc": []}
+    best_score = (-float("inf"), -float("inf"))
+    best_state = copy.deepcopy(model.state_dict())
+    lowest_loss, stale_epochs = float("inf"), 0
+
+    for epoch in range(1, cfg.epochs + 1):
+        train_loss, train_acc = _run_epoch(
+            model, train_loader, criterion, device, optimizer, cfg.gradient_clip
+        )
+        val_loss, val_acc = _run_epoch(model, val_loader, criterion, device)
+        for key, value in zip(history, (train_loss, val_loss, train_acc, val_acc), strict=True):
+            history[key].append(value)
+        if scheduler is not None:
+            scheduler.step(val_loss)
+        if epoch % cfg.log_interval == 0:
+            logger.info(
+                f"epoch {epoch:3d}  train_loss={train_loss:.4f}  "
+                f"val_loss={val_loss:.4f}  val_acc={val_acc:.4f}"
+            )
+
+        accuracy_score = val_acc if cfg.checkpoint_metric == "val_accuracy" else 0.0
+        if (accuracy_score, -val_loss) > best_score:
+            best_score = (accuracy_score, -val_loss)
+            best_state = copy.deepcopy(model.state_dict())
+
+        if val_loss < lowest_loss - cfg.min_delta:
+            lowest_loss, stale_epochs = val_loss, 0
+        else:
+            stale_epochs += 1
+            if stale_epochs >= cfg.patience:
+                logger.info(f"Early stopping at epoch {epoch}.")
+                break
+
+    model.load_state_dict(best_state)
+    return history

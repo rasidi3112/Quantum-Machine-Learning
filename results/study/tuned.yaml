@@ -1,0 +1,138 @@
+moons:
+  vqc:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.01
+    training.patience: 30
+  zz-tuned:
+    data.feature_scale: 0.05
+    model.regularization: 10000
+  zz-fixed:
+    model.regularization: 2.395
+  zz-adaptive:
+    model.alignment_steps: 10
+    model.alignment_learning_rate: 0.05
+    model.regularization: 10000
+  angle:
+    data.feature_scale: 0.5
+    model.regularization: 10000
+  rbf:
+    data.feature_scale: 1.0
+    model.regularization: 10
+  logreg:
+    model.regularization: 573.6
+  mlp:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-classical:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-raw:
+    training.learning_rate: 0.01
+    training.patience: 30
+    model.dropout: 0.3
+  vqc-linear:
+    data.feature_scale: 0.5
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-frozen-linear:
+    data.feature_scale: 0.1
+    training.learning_rate: 0.03
+    training.patience: 30
+circles:
+  vqc:
+    data.feature_scale: 0.1
+    training.learning_rate: 0.03
+    training.patience: 30
+  zz-tuned:
+    data.feature_scale: 0.1
+    model.regularization: 1
+  zz-fixed:
+    model.regularization: 0.2593
+  zz-adaptive:
+    model.alignment_steps: 100
+    model.alignment_learning_rate: 0.05
+    model.regularization: 1
+  angle:
+    data.feature_scale: 2.0
+    model.regularization: 1
+  rbf:
+    data.feature_scale: 1.0
+    model.regularization: 1
+  logreg:
+    model.regularization: 0.02593
+  mlp:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-classical:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-raw:
+    training.learning_rate: 0.03
+    training.patience: 30
+    model.dropout: 0.15
+  vqc-linear:
+    data.feature_scale: 0.5
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-frozen-linear:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+breast_cancer:
+  vqc:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 10
+  zz-tuned:
+    data.feature_scale: 0.1
+    model.regularization: 10000
+  zz-fixed:
+    model.regularization: 0.452
+  zz-adaptive:
+    model.alignment_steps: 100
+    model.alignment_learning_rate: 0.05
+    model.regularization: 100
+  angle:
+    data.feature_scale: 2.0
+    model.regularization: 10000
+  rbf:
+    data.feature_scale: 2.0
+    model.regularization: 10000
+  logreg:
+    model.regularization: 1000.0
+  mlp:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-frozen:
+    data.feature_scale: 0.2
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-classical:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.01
+    training.patience: 30
+  vqc-raw:
+    training.learning_rate: 0.003
+    training.patience: 10
+    model.dropout: 0.15
+  vqc-linear:
+    data.feature_scale: 1.0
+    training.learning_rate: 0.03
+    training.patience: 30
+  vqc-frozen-linear:
+    data.feature_scale: 2.0
+    training.learning_rate: 0.03
+    training.patience: 10

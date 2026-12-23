@@ -1,0 +1,24 @@
+\begin{tabular}{llllllll}
+\toprule
+Comparison & Dataset & First study (pp) & Confirmation (pp) & 95\% CI & p (Holm) & p (equivalence) & Confirmed \\
+\midrule
+QSVM, tuned ZZ $-$ QSVM, fixed ZZ & Moons & +33.0, QSVM, tuned ZZ better & +33.2, QSVM, tuned ZZ better & +32.4 to +34.0 & $<$ 0.001 & 1.000 & yes \\
+QSVM, tuned ZZ $-$ QSVM, fixed ZZ & Circles & +18.4, QSVM, tuned ZZ better & +17.7, QSVM, tuned ZZ better & +16.7 to +18.7 & $<$ 0.001 & 1.000 & yes \\
+QSVM, tuned ZZ $-$ QSVM, fixed ZZ & Breast cancer & +31.2, QSVM, tuned ZZ better & +32.0, QSVM, tuned ZZ better & +28.7 to +35.4 & $<$ 0.001 & 1.000 & yes \\
+QSVM, tuned ZZ $-$ RBF-SVM & Moons & $-$1.2, RBF-SVM better, within margin & $-$0.2, equivalent & $-$0.4 to +0.0 & 0.956 & $<$ 0.001 & partly \\
+QSVM, tuned ZZ $-$ RBF-SVM & Circles & $-$0.2, equivalent & $-$0.6, RBF-SVM better, within margin & $-$1.0 to $-$0.3 & 0.012 & $<$ 0.001 & yes \\
+QSVM, tuned ZZ $-$ RBF-SVM & Breast cancer & +0.6, undecided & +0.9, undecided & $-$3.0 to +4.8 & 1.000 & 0.279 & nothing to confirm \\
+Hybrid VQC $-$ RBF-SVM & Moons & $-$2.1, RBF-SVM better & $-$0.5, equivalent & $-$1.3 to +0.3 & 1.000 & $<$ 0.001 & no \\
+Hybrid VQC $-$ RBF-SVM & Circles & $-$1.6, RBF-SVM better & $-$1.3, RBF-SVM better, within margin & $-$1.7 to $-$0.9 & $<$ 0.001 & $<$ 0.001 & yes \\
+Hybrid VQC $-$ RBF-SVM & Breast cancer & $-$0.4, undecided & +1.0, undecided & $-$2.7 to +4.7 & 1.000 & 0.285 & nothing to confirm \\
+Hybrid VQC $-$ QSVM, tuned ZZ & Moons & $-$0.9, equivalent & $-$0.3, equivalent & $-$1.1 to +0.5 & 1.000 & $<$ 0.001 & yes \\
+Hybrid VQC $-$ QSVM, tuned ZZ & Circles & $-$1.5, QSVM, tuned ZZ better, within margin & $-$0.7, equivalent & $-$1.2 to $-$0.1 & 0.142 & $<$ 0.001 & partly \\
+Hybrid VQC $-$ QSVM, tuned ZZ & Breast cancer & $-$1.0, undecided & +0.1, undecided & $-$3.6 to +3.8 & 1.000 & 0.148 & nothing to confirm \\
+Hybrid VQC $-$ VQC, frozen circuit & Moons & +3.5, Hybrid VQC better & +1.8, Hybrid VQC better & +0.7 to +2.9 & 0.024 & 0.380 & yes \\
+Hybrid VQC $-$ VQC, frozen circuit & Circles & +0.6, equivalent & +1.1, Hybrid VQC better, within margin & +0.5 to +1.6 & 0.007 & $<$ 0.001 & yes \\
+Hybrid VQC $-$ VQC, frozen circuit & Breast cancer & +3.8, undecided & +2.0, undecided & $-$2.5 to +6.5 & 1.000 & 0.500 & nothing to confirm \\
+Hybrid VQC $-$ VQC, classical layer & Moons & $-$0.9, equivalent & $-$1.0, equivalent & $-$1.7 to $-$0.3 & 0.060 & 0.003 & yes \\
+Hybrid VQC $-$ VQC, classical layer & Circles & $-$0.9, equivalent & +0.3, equivalent & $-$0.4 to +1.0 & 1.000 & $<$ 0.001 & yes \\
+Hybrid VQC $-$ VQC, classical layer & Breast cancer & $-$1.8, undecided & $-$1.0, undecided & $-$3.5 to +1.6 & 1.000 & 0.202 & nothing to confirm \\
+\bottomrule
+\end{tabular}

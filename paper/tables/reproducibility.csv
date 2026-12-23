@@ -1,0 +1,14 @@
+arm,runs,identical,largest_difference
+vqc,90,90,0
+zz-tuned,90,90,0
+zz-fixed,90,90,0
+zz-adaptive,90,90,0
+angle,90,90,0
+rbf,90,90,0
+logreg,90,90,0
+mlp,90,90,0
+vqc-frozen,90,90,0
+vqc-classical,90,90,0
+vqc-raw,90,90,0
+vqc-linear,90,90,0
+vqc-frozen-linear,90,90,0

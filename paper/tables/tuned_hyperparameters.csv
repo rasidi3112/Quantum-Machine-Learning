@@ -1,0 +1,40 @@
+dataset,arm,accuracy,hyperparameters,at_grid_edge,edge_gain
+moons,vqc,0.9187,"feature_scale=0.2, learning_rate=0.01, patience=30",,
+moons,zz-tuned,0.918733,"feature_scale=0.05, regularization=10000",regularization,0.0173333
+moons,zz-fixed,0.5866,regularization=2.395,,
+moons,zz-adaptive,0.892633,"alignment_steps=10, alignment_learning_rate=0.05, regularization=10000","alignment_steps, regularization",0.0185
+moons,angle,0.926133,"feature_scale=0.5, regularization=10000",regularization,0.0118333
+moons,rbf,0.926933,"feature_scale=1, regularization=10",,
+moons,logreg,0.861467,regularization=573.6,,
+moons,mlp,0.9294,"feature_scale=2, learning_rate=0.01, patience=30",feature_scale,0.00326667
+moons,vqc-frozen,0.879433,"feature_scale=0.2, learning_rate=0.03, patience=30",learning_rate,0.0183667
+moons,vqc-classical,0.919567,"feature_scale=2, learning_rate=0.01, patience=30",feature_scale,0.00193333
+moons,vqc-raw,0.7354,"learning_rate=0.01, patience=30, dropout=0.3",dropout,0.00363333
+moons,vqc-linear,0.914767,"feature_scale=0.5, learning_rate=0.03, patience=30",learning_rate,0.0015
+moons,vqc-frozen-linear,0.840467,"feature_scale=0.1, learning_rate=0.03, patience=30","feature_scale, learning_rate",0.0103
+circles,vqc,0.809333,"feature_scale=0.1, learning_rate=0.03, patience=30","feature_scale, learning_rate",0.00163333
+circles,zz-tuned,0.816767,"feature_scale=0.1, regularization=1",regularization,0.0098
+circles,zz-fixed,0.6458,regularization=0.2593,,
+circles,zz-adaptive,0.812467,"alignment_steps=100, alignment_learning_rate=0.05, regularization=1","alignment_steps, regularization",0.0214
+circles,angle,0.8159,"feature_scale=2, regularization=1",regularization,0.00186667
+circles,rbf,0.817067,"feature_scale=1, regularization=1",regularization,0.00366667
+circles,logreg,0.6789,regularization=0.02593,,
+circles,mlp,0.823433,"feature_scale=2, learning_rate=0.01, patience=30",feature_scale,0.0033
+circles,vqc-frozen,0.799467,"feature_scale=0.2, learning_rate=0.03, patience=30",learning_rate,0.00136667
+circles,vqc-classical,0.815367,"feature_scale=1, learning_rate=0.01, patience=30",,
+circles,vqc-raw,0.722233,"learning_rate=0.03, patience=30, dropout=0.15",,
+circles,vqc-linear,0.819667,"feature_scale=0.5, learning_rate=0.03, patience=30",learning_rate,0.00153333
+circles,vqc-frozen-linear,0.733433,"feature_scale=0.2, learning_rate=0.03, patience=30",learning_rate,0.0182667
+breast_cancer,vqc,0.88112,"feature_scale=1, learning_rate=0.01, patience=10",,
+breast_cancer,zz-tuned,0.884986,"feature_scale=0.1, regularization=10000",regularization,0.0273389
+breast_cancer,zz-fixed,0.627675,regularization=0.452,,
+breast_cancer,zz-adaptive,0.875182,"alignment_steps=100, alignment_learning_rate=0.05, regularization=100",alignment_steps,0.0037535
+breast_cancer,angle,0.896639,"feature_scale=2, regularization=10000",regularization,0.0117087
+breast_cancer,rbf,0.896527,"feature_scale=2, regularization=10000",regularization,0.00184874
+breast_cancer,logreg,0.886947,regularization=1000,regularization,0.00577031
+breast_cancer,mlp,0.896919,"feature_scale=1, learning_rate=0.01, patience=30",,
+breast_cancer,vqc-frozen,0.836078,"feature_scale=0.2, learning_rate=0.03, patience=30",learning_rate,0.0137255
+breast_cancer,vqc-classical,0.902633,"feature_scale=1, learning_rate=0.01, patience=30",,
+breast_cancer,vqc-raw,0.625714,"learning_rate=0.003, patience=10, dropout=0.15",,
+breast_cancer,vqc-linear,0.869692,"feature_scale=1, learning_rate=0.03, patience=30",learning_rate,0.037423
+breast_cancer,vqc-frozen-linear,0.760448,"feature_scale=2, learning_rate=0.03, patience=10","feature_scale, learning_rate",0.0117647

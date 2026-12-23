@@ -1,0 +1,19 @@
+dataset,arm,accuracy,hyperparameters,at_grid_edge,edge_gain
+moons,vqc,0.924267,"feature_scale=0.1, learning_rate=0.01, patience=300","learning_rate, patience",0.00636667
+moons,zz-tuned,0.924233,"feature_scale=0.02, regularization=1e+06",regularization,0.0055
+moons,zz-fixed,0.586633,regularization=1.684,,
+moons,rbf,0.928633,"feature_scale=0.2, regularization=100000",,
+moons,vqc-frozen,0.914167,"feature_scale=0.1, learning_rate=0.01, patience=300","learning_rate, patience",0.0109
+moons,vqc-classical,0.924067,"feature_scale=2, learning_rate=0.01, patience=100",learning_rate,0.0003
+circles,vqc,0.813067,"feature_scale=0.2, learning_rate=0.01, patience=100",learning_rate,0.0033
+circles,zz-tuned,0.816767,"feature_scale=0.1, regularization=1",,
+circles,zz-fixed,0.646667,regularization=0.3525,,
+circles,rbf,0.823267,"feature_scale=1, regularization=0.1",,
+circles,vqc-frozen,0.807,"feature_scale=0.2, learning_rate=0.01, patience=100",learning_rate,0.00123333
+circles,vqc-classical,0.815533,"feature_scale=1, learning_rate=0.01, patience=30","learning_rate, patience",0.0036
+breast_cancer,vqc,0.894566,"feature_scale=0.2, learning_rate=0.03, patience=300",patience,0.00196078
+breast_cancer,zz-tuned,0.892661,"feature_scale=0.1, regularization=1e+06",regularization,0.00196078
+breast_cancer,zz-fixed,0.633501,regularization=0.5212,,
+breast_cancer,rbf,0.90437,"feature_scale=1, regularization=100000",,
+breast_cancer,vqc-frozen,0.863305,"feature_scale=0.2, learning_rate=0.03, patience=300",patience,0.0136134
+breast_cancer,vqc-classical,0.908347,"feature_scale=0.5, learning_rate=0.01, patience=100",learning_rate,0.00190476

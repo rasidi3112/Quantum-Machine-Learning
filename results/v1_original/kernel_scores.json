@@ -1,0 +1,83 @@
+{
+  "code": "release 1.0.0, commit 56728a6, unchanged",
+  "environment": {
+    "pennylane": "0.43.0",
+    "scikit-learn": "1.10.0",
+    "platform": "macOS arm64"
+  },
+  "procedure": "The complete kernel pipeline with config/default.yaml of that commit; data.random_state and the global seed set to the run seed. kernel_spread is the largest minus the smallest averaged entry; probability_range the same for the predicted test probabilities.",
+  "kernel_runs": [
+    {
+      "seed": 1001,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.6666666666666666,
+      "roc_auc": 0.5,
+      "distinct_probabilities": 1,
+      "probability_range": 0.0,
+      "kernel_spread_train": 1.8041124150158794e-16,
+      "kernel_spread_test": 1.5265566588595902e-16
+    },
+    {
+      "seed": 1002,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.6666666666666666,
+      "roc_auc": 0.5,
+      "distinct_probabilities": 1,
+      "probability_range": 0.0,
+      "kernel_spread_train": 1.734723475976807e-16,
+      "kernel_spread_test": 1.5265566588595902e-16
+    },
+    {
+      "seed": 1003,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.6666666666666666,
+      "roc_auc": 0.5499999999999999,
+      "distinct_probabilities": 2,
+      "probability_range": 2.220446049250313e-16,
+      "kernel_spread_train": 1.734723475976807e-16,
+      "kernel_spread_test": 1.8041124150158794e-16
+    },
+    {
+      "seed": 1004,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.0,
+      "roc_auc": 0.5,
+      "distinct_probabilities": 1,
+      "probability_range": 0.0,
+      "kernel_spread_train": 1.8735013540549517e-16,
+      "kernel_spread_test": 1.6653345369377348e-16
+    },
+    {
+      "seed": 1005,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.6666666666666666,
+      "roc_auc": 0.4444444444444444,
+      "distinct_probabilities": 3,
+      "probability_range": 2.220446049250313e-16,
+      "kernel_spread_train": 1.5959455978986625e-16,
+      "kernel_spread_test": 1.5265566588595902e-16
+    },
+    {
+      "seed": 1006,
+      "train": 195,
+      "test": 60,
+      "accuracy": 0.5,
+      "f1": 0.0,
+      "roc_auc": 0.5,
+      "distinct_probabilities": 2,
+      "probability_range": 5.551115123125783e-17,
+      "kernel_spread_train": 1.5959455978986625e-16,
+      "kernel_spread_test": 1.5265566588595902e-16
+    }
+  ]
+}

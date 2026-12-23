@@ -1,0 +1,30 @@
+\begin{tabular}{lllllll}
+\toprule
+Comparison & Dataset & Difference (pp) & 95\% CI & d & p & p (equivalence) \\
+\midrule
+QSVM, tuned angle $-$ QSVM, tuned ZZ & Moons & +1.0 & +0.7 to +1.3 & +1.33 & $<$ 0.001 & $<$ 0.001 \\
+QSVM, tuned angle $-$ QSVM, tuned ZZ & Circles & $-$0.2 & $-$0.6 to +0.1 & $-$0.23 & 0.218 & $<$ 0.001 \\
+QSVM, tuned angle $-$ QSVM, tuned ZZ & Breast cancer & +0.3 & $-$2.7 to +3.3 & +0.11 & 0.846 & 0.130 \\
+QSVM, adaptive ZZ $-$ QSVM, tuned ZZ & Moons & $-$1.5 & $-$2.4 to $-$0.7 & $-$0.70 & $<$ 0.001 & 0.126 \\
+QSVM, adaptive ZZ $-$ QSVM, tuned ZZ & Circles & $-$0.2 & $-$0.4 to $-$0.0 & $-$0.43 & 0.026 & $<$ 0.001 \\
+QSVM, adaptive ZZ $-$ QSVM, tuned ZZ & Breast cancer & $-$3.0 & $-$7.3 to +1.2 & $-$0.84 & 0.151 & 0.692 \\
+Hybrid VQC $-$ VQC, unscaled features & Moons & +18.1 & +16.4 to +19.8 & +4.03 & $<$ 0.001 & 1.000 \\
+Hybrid VQC $-$ VQC, unscaled features & Circles & +8.1 & +7.3 to +8.9 & +3.82 & $<$ 0.001 & 1.000 \\
+Hybrid VQC $-$ VQC, unscaled features & Breast cancer & +30.9 & +27.4 to +34.3 & +10.44 & $<$ 0.001 & 1.000 \\
+Hybrid VQC $-$ MLP & Moons & $-$2.2 & $-$3.0 to $-$1.4 & $-$0.99 & $<$ 0.001 & 0.667 \\
+Hybrid VQC $-$ MLP & Circles & $-$1.2 & $-$1.9 to $-$0.5 & $-$0.62 & 0.002 & 0.016 \\
+Hybrid VQC $-$ MLP & Breast cancer & $-$2.0 & $-$5.4 to +1.4 & $-$0.67 & 0.248 & 0.490 \\
+VQC, linear readout $-$ Frozen circuit, linear readout & Moons & +10.7 & +8.8 to +12.6 & +2.10 & $<$ 0.001 & 1.000 \\
+VQC, linear readout $-$ Frozen circuit, linear readout & Circles & +8.1 & +6.3 to +9.9 & +1.67 & $<$ 0.001 & 1.000 \\
+VQC, linear readout $-$ Frozen circuit, linear readout & Breast cancer & +10.8 & +3.5 to +18.1 & +1.72 & 0.005 & 0.990 \\
+Hybrid VQC $-$ VQC, linear readout & Moons & $-$0.9 & $-$1.9 to +0.1 & $-$0.35 & 0.067 & 0.015 \\
+Hybrid VQC $-$ VQC, linear readout & Circles & $-$0.8 & $-$1.6 to $-$0.0 & $-$0.40 & 0.038 & 0.002 \\
+Hybrid VQC $-$ VQC, linear readout & Breast cancer & +0.0 & $-$2.8 to +2.9 & +0.02 & 0.976 & 0.084 \\
+MLP $-$ RBF-SVM & Moons & +0.1 & $-$0.6 to +0.8 & +0.04 & 0.816 & $<$ 0.001 \\
+MLP $-$ RBF-SVM & Circles & $-$0.4 & $-$1.0 to +0.2 & $-$0.26 & 0.166 & $<$ 0.001 \\
+MLP $-$ RBF-SVM & Breast cancer & +1.6 & $-$1.5 to +4.6 & +0.60 & 0.296 & 0.391 \\
+Logistic regression $-$ RBF-SVM & Moons & $-$6.5 & $-$6.9 to $-$6.1 & $-$5.58 & $<$ 0.001 & 1.000 \\
+Logistic regression $-$ RBF-SVM & Circles & $-$15.6 & $-$16.9 to $-$14.3 & $-$4.45 & $<$ 0.001 & 1.000 \\
+Logistic regression $-$ RBF-SVM & Breast cancer & +2.1 & $-$0.7 to +4.9 & +0.87 & 0.136 & 0.524 \\
+\bottomrule
+\end{tabular}

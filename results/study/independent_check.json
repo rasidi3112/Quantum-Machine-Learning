@@ -1,0 +1,151 @@
+{
+  "kernel_runs": 360,
+  "identical_accuracy": 357,
+  "largest_absolute_difference": 0.0005,
+  "primary_tests": [
+    {
+      "a": "zz-tuned",
+      "b": "zz-fixed",
+      "dataset": "moons",
+      "p_value": 7.068699991848093e-36,
+      "wilcoxon_p_value": 1.7333066441991056e-06,
+      "p_holm": 1.2723659985326566e-34
+    },
+    {
+      "a": "zz-tuned",
+      "b": "zz-fixed",
+      "dataset": "circles",
+      "p_value": 7.405127764247963e-30,
+      "wilcoxon_p_value": 1.7300371292901247e-06,
+      "p_holm": 1.2588717199221536e-28
+    },
+    {
+      "a": "zz-tuned",
+      "b": "zz-fixed",
+      "dataset": "breast_cancer",
+      "p_value": 9.948963736363068e-19,
+      "wilcoxon_p_value": 1.6541482313769548e-06,
+      "p_holm": 1.591834197818091e-17
+    },
+    {
+      "a": "zz-tuned",
+      "b": "rbf",
+      "dataset": "moons",
+      "p_value": 1.1584054243142685e-07,
+      "wilcoxon_p_value": 1.0185732385008534e-05,
+      "p_holm": 1.7376081364714028e-06
+    },
+    {
+      "a": "zz-tuned",
+      "b": "rbf",
+      "dataset": "circles",
+      "p_value": 0.08796298692760568,
+      "wilcoxon_p_value": 0.0815366526327358,
+      "p_holm": 0.7916668823484512
+    },
+    {
+      "a": "zz-tuned",
+      "b": "rbf",
+      "dataset": "breast_cancer",
+      "p_value": 0.7310869975924552,
+      "wilcoxon_p_value": 0.24613082287409582,
+      "p_holm": 1.0
+    },
+    {
+      "a": "vqc",
+      "b": "rbf",
+      "dataset": "moons",
+      "p_value": 0.00023285692683912464,
+      "wilcoxon_p_value": 0.00040700931462878787,
+      "p_holm": 0.002561426195230371
+    },
+    {
+      "a": "vqc",
+      "b": "rbf",
+      "dataset": "circles",
+      "p_value": 1.4729082938409017e-06,
+      "wilcoxon_p_value": 2.2599614576902642e-05,
+      "p_holm": 2.0620716113772623e-05
+    },
+    {
+      "a": "vqc",
+      "b": "rbf",
+      "dataset": "breast_cancer",
+      "p_value": 0.8385452506024492,
+      "wilcoxon_p_value": 0.5562284333701992,
+      "p_holm": 1.0
+    },
+    {
+      "a": "vqc",
+      "b": "zz-tuned",
+      "dataset": "moons",
+      "p_value": 0.11696536245167705,
+      "wilcoxon_p_value": 0.24937965121897676,
+      "p_holm": 0.9357228996134164
+    },
+    {
+      "a": "vqc",
+      "b": "zz-tuned",
+      "dataset": "circles",
+      "p_value": 1.1463638637055301e-05,
+      "wilcoxon_p_value": 3.40200127219236e-05,
+      "p_holm": 0.00014902730228171892
+    },
+    {
+      "a": "vqc",
+      "b": "zz-tuned",
+      "dataset": "breast_cancer",
+      "p_value": 0.6511003345796775,
+      "wilcoxon_p_value": 0.117140249394594,
+      "p_holm": 1.0
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-frozen",
+      "dataset": "moons",
+      "p_value": 6.354460947186467e-05,
+      "wilcoxon_p_value": 8.91489549663358e-05,
+      "p_holm": 0.0007625353136623761
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-frozen",
+      "dataset": "circles",
+      "p_value": 0.11788314106749691,
+      "wilcoxon_p_value": 0.127377669968366,
+      "p_holm": 0.9357228996134164
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-frozen",
+      "dataset": "breast_cancer",
+      "p_value": 0.23908787491490258,
+      "wilcoxon_p_value": 0.0020509998678390575,
+      "p_holm": 1.0
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-classical",
+      "dataset": "moons",
+      "p_value": 0.1683013769728803,
+      "wilcoxon_p_value": 0.10200163430697948,
+      "p_holm": 1.0
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-classical",
+      "dataset": "circles",
+      "p_value": 0.01621853087573661,
+      "wilcoxon_p_value": 0.018509665332612203,
+      "p_holm": 0.1621853087573661
+    },
+    {
+      "a": "vqc",
+      "b": "vqc-classical",
+      "dataset": "breast_cancer",
+      "p_value": 0.3318548701335217,
+      "wilcoxon_p_value": 0.005073196114760038,
+      "p_holm": 1.0
+    }
+  ]
+}

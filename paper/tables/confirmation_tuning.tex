@@ -1,0 +1,24 @@
+\begin{tabular}{llllll}
+\toprule
+Dataset & Model & Selected & Tuning accuracy & At grid edge & Edge gain (pp) \\
+\midrule
+Moons & Hybrid VQC & feature\_scale=0.1, learning\_rate=0.01, patience=300 & 92.4\% & learning\_rate, patience & 0.6 \\
+Moons & QSVM, tuned ZZ & feature\_scale=0.02, regularization=1e+06 & 92.4\% & regularization & 0.5 \\
+Moons & QSVM, fixed ZZ & regularization=1.684 & 58.7\% &  &  \\
+Moons & RBF-SVM & feature\_scale=0.2, regularization=100000 & 92.9\% &  &  \\
+Moons & VQC, frozen circuit & feature\_scale=0.1, learning\_rate=0.01, patience=300 & 91.4\% & learning\_rate, patience & 1.1 \\
+Moons & VQC, classical layer & feature\_scale=2, learning\_rate=0.01, patience=100 & 92.4\% & learning\_rate & 0.0 \\
+Circles & Hybrid VQC & feature\_scale=0.2, learning\_rate=0.01, patience=100 & 81.3\% & learning\_rate & 0.3 \\
+Circles & QSVM, tuned ZZ & feature\_scale=0.1, regularization=1 & 81.7\% &  &  \\
+Circles & QSVM, fixed ZZ & regularization=0.3525 & 64.7\% &  &  \\
+Circles & RBF-SVM & feature\_scale=1, regularization=0.1 & 82.3\% &  &  \\
+Circles & VQC, frozen circuit & feature\_scale=0.2, learning\_rate=0.01, patience=100 & 80.7\% & learning\_rate & 0.1 \\
+Circles & VQC, classical layer & feature\_scale=1, learning\_rate=0.01, patience=30 & 81.6\% & learning\_rate, patience & 0.4 \\
+Breast cancer & Hybrid VQC & feature\_scale=0.2, learning\_rate=0.03, patience=300 & 89.5\% & patience & 0.2 \\
+Breast cancer & QSVM, tuned ZZ & feature\_scale=0.1, regularization=1e+06 & 89.3\% & regularization & 0.2 \\
+Breast cancer & QSVM, fixed ZZ & regularization=0.5212 & 63.4\% &  &  \\
+Breast cancer & RBF-SVM & feature\_scale=1, regularization=100000 & 90.4\% &  &  \\
+Breast cancer & VQC, frozen circuit & feature\_scale=0.2, learning\_rate=0.03, patience=300 & 86.3\% & patience & 1.4 \\
+Breast cancer & VQC, classical layer & feature\_scale=0.5, learning\_rate=0.01, patience=100 & 90.8\% & learning\_rate & 0.2 \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,57 @@
+{
+  "tune": {
+    "minutes": 23.1,
+    "code_revision": "1f817b5",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  },
+  "main": {
+    "minutes": 2.3,
+    "code_revision": "938f585",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  },
+  "kernels": {
+    "minutes": 7.4,
+    "code_revision": "938f585",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  },
+  "robustness": {
+    "minutes": 34.8,
+    "code_revision": "938f585",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  },
+  "verify": {
+    "minutes": 2.1,
+    "code_revision": "9882a4d",
+    "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+    "python": "3.13.5",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.10.0",
+    "torch": "2.16.0",
+    "pennylane": "0.45.1"
+  }
+}

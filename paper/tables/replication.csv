@@ -1,0 +1,11 @@
+settings,model,seeds,accuracy_mean,accuracy_std,accuracy_min
+v1_original,vqc,6,0.797222,0.0871886,0.7
+paper_protocol,vqc,6,0.694445,0.0879814,0.616667
+paper_protocol,kernel,6,0.519444,0.0694553,0.416667
+paper_protocol,kernel-angle,6,0.791667,0.0728395,0.683333
+paper_protocol,kernel-adaptive,6,0.844444,0.050185,0.783333
+paper_protocol,svm,6,0.855555,0.0403688,0.8
+v1_repository,vqc,6,0.761111,0.090472,0.616667
+v1_repository,kernel,6,0.8,0.0632457,0.683333
+v1_repository,kernel-adaptive,6,0.855556,0.0534026,0.8
+v1_repository,svm,6,0.858333,0.0431405,0.816667

@@ -1,19 +1,63 @@
+"""YAML loading and saving for :class:`qml_app.config.AppConfig`."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import asdict, fields
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
-import yaml # type: ignore
+import yaml
 
-from qml_app.config import AppConfig, DataConfig, EvaluationConfig, ModelConfig, TrainingConfig # type: ignore
+from qml_app.config import (
+    AppConfig,
+    BenchmarkConfig,
+    DataConfig,
+    EvaluationConfig,
+    ModelConfig,
+    TrainingConfig,
+)
+
+_SECTIONS: dict[str, type] = {
+    "data": DataConfig,
+    "model": ModelConfig,
+    "training": TrainingConfig,
+    "evaluation": EvaluationConfig,
+    "benchmark": BenchmarkConfig,
+}
 
 
-def load_yaml_config(path: Path) -> Dict[str, Any]:
-    with path.open("r", encoding="utf-8") as stream:
-        return yaml.safe_load(stream)
+def build_app_config(raw: dict[str, Any]) -> AppConfig:
+    """Build a validated config, rejecting misspelled sections and keys."""
+    unknown = set(raw) - set(_SECTIONS)
+    if unknown:
+        raise ValueError(f"Unknown config section(s): {sorted(unknown)}.")
+
+    sections = {}
+    for name, cls in _SECTIONS.items():
+        values = raw.get(name) or {}
+        unknown = set(values) - {f.name for f in fields(cls)}
+        if unknown:
+            raise ValueError(f"Unknown key(s) in '{name}': {sorted(unknown)}.")
+        sections[name] = cls(**values)
+    return AppConfig(**sections)
 
 
-def build_app_config(cfg_dict: Dict[str, Any]) -> AppConfig:
-    data_cfg = DataConfig(**cfg_dict.get("data", {}))
-    model_cfg = ModelConfig(**cfg_dict.get("model", {}))
-    training_cfg = TrainingConfig(**cfg_dict.get("training", {}))
-    evaluation_cfg = EvaluationConfig(**cfg_dict.get("evaluation", {}))
-    return AppConfig(data=data_cfg, model=model_cfg, training=training_cfg, evaluation=evaluation_cfg)
+def override(config: AppConfig, values: Mapping[str, Any]) -> AppConfig:
+    """Copy of ``config`` with dotted keys such as ``data.feature_scale`` replaced."""
+    raw = asdict(config)
+    for key, value in values.items():
+        section, name = key.split(".")
+        raw[section][name] = value
+    return build_app_config(raw)
+
+
+def load_config(path: Path) -> AppConfig:
+    with Path(path).open("r", encoding="utf-8") as stream:
+        return build_app_config(yaml.safe_load(stream) or {})
+
+
+def save_config(config: AppConfig, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8") as stream:
+        yaml.safe_dump(asdict(config), stream, sort_keys=False)

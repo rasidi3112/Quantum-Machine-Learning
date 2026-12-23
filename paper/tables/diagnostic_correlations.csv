@@ -1,0 +1,13 @@
+dataset,diagnostic,spearman_mean,spearman_min,spearman_max
+moons,off_diagonal_mean,0.765596,0.636364,0.844156
+moons,off_diagonal_std,0.255546,0.0502541,0.470356
+moons,effective_rank,-0.767629,-0.831733,-0.645398
+moons,target_alignment,0.827001,0.656691,0.894975
+circles,off_diagonal_mean,-0.199713,-0.350184,-0.053642
+circles,off_diagonal_std,0.899263,0.85432,0.937588
+circles,effective_rank,0.215811,0.0773574,0.362609
+circles,target_alignment,0.927694,0.889579,0.973736
+breast_cancer,off_diagonal_mean,0.627299,0.462236,0.81037
+breast_cancer,off_diagonal_std,0.281314,-0.0639861,0.514129
+breast_cancer,effective_rank,-0.627732,-0.818679,-0.45771
+breast_cancer,target_alignment,0.596551,0.221095,0.870372

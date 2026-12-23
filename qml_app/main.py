@@ -1,176 +1,151 @@
+"""Command-line interface: ``python -m qml_app.main --help``."""
+
 from __future__ import annotations
 
+from dataclasses import replace
+from enum import StrEnum
 from pathlib import Path
-from typing import Optional
-import joblib  # type: ignore
-import numpy as np  # type: ignore
-import torch  # type: ignore
-import typer  # type: ignore
-from rich import print  # type: ignore
+from typing import Annotated
 
-from qml_app.config import AppConfig
-from qml_app.data import QuantumDataModule
-from qml_app.evaluation import evaluate_kernel, evaluate_vqc
-from qml_app.models import HybridVariationalClassifier, QuantumKernelClassifier
-from qml_app.training import resolve_device, train_variational_model
-from qml_app.utils.config_utils import build_app_config, load_yaml_config  # type: ignore
-from qml_app.utils.logging_utils import init_logger  # type: ignore
-from qml_app.utils.seed import set_global_seed  # type: ignore
+import typer
+from rich.console import Console
+from rich.table import Table
 
-app = typer.Typer(add_completion=False, help="Advanced Quantum Machine Learning CLI")
+from qml_app.benchmark import run_benchmark
+from qml_app.evaluation import METRICS, summarize
+from qml_app.experiment import (
+    MODEL_LABELS,
+    evaluate_run,
+    model_labels,
+    run_directory,
+    train_run,
+    validate_model_name,
+)
+from qml_app.report import Results, build_report
+from qml_app.study import load_study, run_stage
+from qml_app.utils.config_utils import load_config
+
+app = typer.Typer(
+    add_completion=False, no_args_is_help=True, help="Hybrid VQC vs. quantum kernel SVM benchmark."
+)
+console = Console()
+
+ModelOption = Annotated[
+    str, typer.Option("--model", "-m", help=f"One of: {', '.join(MODEL_LABELS)}.")
+]
+ConfigOption = Annotated[
+    Path, typer.Option("--config", "-c", exists=True, dir_okay=False, help="YAML configuration.")
+]
+SeedOption = Annotated[int, typer.Option("--seed", "-s", help="Global random seed.")]
+
+DEFAULT_CONFIG = Path("config/default.yaml")
 
 
-def load_config(config_path: Path) -> AppConfig:
-    cfg_dict = load_yaml_config(config_path)
-    return build_app_config(cfg_dict)
+def _check_model(name: str) -> str:
+    try:
+        return validate_model_name(name)
+    except ValueError as error:
+        raise typer.BadParameter(str(error)) from error
 
 
 @app.command()
 def train(
-    model: str = typer.Option("vqc", "--model", "-m", help="Model yang dilatih (vqc atau kernel)"),
-    config: Path = typer.Option("config/default.yaml", "--config", "-c", exists=True, help="Path file konfigurasi."),
-    seed: Optional[int] = typer.Option(None, help="Seed random global."),
-):
+    model: ModelOption = "vqc", config: ConfigOption = DEFAULT_CONFIG, seed: SeedOption = 1001
+) -> None:
+    """Train one model and save its artifacts."""
+    model = _check_model(model)
     cfg = load_config(config)
-    logger = init_logger()
-
-    if seed is not None:
-        set_global_seed(seed)
-        logger.info(f"Seed global disetel ke {seed}")
-
-    data_module = QuantumDataModule(cfg.data)
-    data_module.prepare_data()
-
-    artifacts_dir = Path(cfg.evaluation.save_path) / model
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
-
-    if model.lower() == "vqc":
-        vqc_model = HybridVariationalClassifier(
-            n_qubits=cfg.data.n_qubits,
-            feature_layers=cfg.model.feature_layers,
-            variational_layers=cfg.model.variational_layers,
-            shots=cfg.model.shots,
-            hidden_dim=cfg.model.hidden_dim,
-            dropout=cfg.model.dropout,
-            use_complex_device=cfg.model.use_complex_device,
-        )
-
-        dataloaders = data_module.get_dataloaders(cfg.training.batch_size)
-        history = train_variational_model(
-            model=vqc_model,
-            dataloaders=dataloaders,
-            config=cfg.training,
-            artifacts_dir=artifacts_dir,
-        )
-
-        print("[bold green]Training VQC selesai.[/bold green]")
-        print(f"History tersimpan di {artifacts_dir / 'training_history.json'}")
-
-    elif model.lower() == "kernel":
-        qsvc = QuantumKernelClassifier(
-            n_qubits=cfg.data.n_qubits,
-            feature_layers=cfg.model.feature_layers,
-            shots=cfg.model.shots,
-            c_regularization=cfg.model.kernel_regularization,
-            use_complex_device=cfg.model.use_complex_device,
-        )
-
-        x_train, y_train, *_ = data_module.get_numpy_splits()
-        result = qsvc.fit(np.asarray(x_train), np.asarray(y_train))
-
-        print(
-            "[bold green]Training Quantum Kernel SVM selesai.[/bold green] "
-            f"(acc={result.accuracy:.4f}, f1={result.f1:.4f})"
-        )
-
-       
-        qsvc.save(artifacts_dir)
-
-        model_path = artifacts_dir / "kernel_model_params.pkl"
-        model_state = {
-            "n_qubits": cfg.data.n_qubits,
-            "feature_layers": cfg.model.feature_layers,
-            "shots": cfg.model.shots,
-            "c_regularization": cfg.model.kernel_regularization,
-            "use_complex_device": cfg.model.use_complex_device,
-            "trained_params": getattr(qsvc, "trained_params_", None),
-        }
-        joblib.dump(model_state, model_path)
-        print(f"Parameter kernel tersimpan di {model_path}")
-
-    else:
-        raise typer.BadParameter("Model harus 'vqc' atau 'kernel'.")
+    elapsed, _ = train_run(model, cfg, seed)
+    console.print(f"Trained {model} in {elapsed:.1f} s. Saved to {run_directory(cfg, model, seed)}")
 
 
 @app.command()
 def evaluate(
-    model: str = typer.Option("vqc", "--model", "-m"),
-    config: Path = typer.Option("config/default.yaml", "--config", "-c", exists=True),
-    weight_path: Optional[Path] = typer.Option(None, help="Path bobot/model khusus."),
-):
+    model: ModelOption = "vqc", config: ConfigOption = DEFAULT_CONFIG, seed: SeedOption = 1001
+) -> None:
+    """Evaluate a trained model on its held-out test set."""
+    model = _check_model(model)
+    try:
+        metrics = evaluate_run(model, load_config(config), seed)
+    except FileNotFoundError as error:
+        raise typer.BadParameter(f"{error} Run 'train' first.") from error
+    for name, value in metrics.items():
+        console.print(f"{METRICS[name]:<9} {value:.4f}")
+
+
+@app.command()
+def benchmark(
+    config: ConfigOption = DEFAULT_CONFIG,
+    output: Annotated[Path, typer.Option("--output", "-o", help="Report directory.")] = Path(
+        "results"
+    ),
+    models: Annotated[
+        str | None, typer.Option("--models", help="Comma-separated subset of models.")
+    ] = None,
+) -> None:
+    """Run all models on all seeds and write tables, statistics and figures."""
     cfg = load_config(config)
-    logger = init_logger()
-    data_module = QuantumDataModule(cfg.data)
-    data_module.prepare_data()
+    if models:
+        names = [_check_model(name.strip()) for name in models.split(",")]
+        cfg = replace(cfg, benchmark=replace(cfg.benchmark, models=names))
+    results = run_benchmark(cfg, output)
 
-    artifacts_dir = Path(cfg.evaluation.save_path) / model
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
+    table = Table(title=f"Mean ± std over {len(cfg.benchmark.seeds)} seeds")
+    table.add_column("Model")
+    for title in METRICS.values():
+        table.add_column(title, justify="right")
+    labels = model_labels(cfg)
+    for name, group in summarize(results).groupby("model", sort=False):
+        cells = [f"{row.mean:.3f} ± {row.std:.3f}" for row in group.itertuples(index=False)]
+        table.add_row(labels[name], *cells)
+    console.print(table)
+    console.print(f"Report written to {output}")
 
-    if model.lower() == "vqc":
-        model_weights = weight_path or artifacts_dir / "vqc_weights.pt"
 
-        vqc_model = HybridVariationalClassifier(
-            n_qubits=cfg.data.n_qubits,
-            feature_layers=cfg.model.feature_layers,
-            variational_layers=cfg.model.variational_layers,
-            shots=cfg.model.shots,
-            hidden_dim=cfg.model.hidden_dim,
-            dropout=cfg.model.dropout,
-            use_complex_device=cfg.model.use_complex_device,
-        )
+class Stage(StrEnum):
+    tune = "tune"
+    main = "main"
+    robustness = "robustness"
+    kernels = "kernels"
+    verify = "verify"
 
-        vqc_model.load_state_dict(torch.load(model_weights, map_location="cpu"))
-        device = resolve_device(cfg.training.device)
 
-        dataloaders = data_module.get_dataloaders(cfg.training.batch_size, shuffle=False)
-        metrics = evaluate_vqc(
-            model=vqc_model,
-            dataloader=dataloaders["test"],
-            device=device,
-            artifacts_dir=artifacts_dir,
-        )
-        print(f"[bold cyan]Hasil evaluasi VQC:[/bold cyan] {metrics}")
+@app.command()
+def study(
+    stage: Annotated[Stage, typer.Argument(help="Stage to run; finished tasks are skipped.")],
+    design: Annotated[
+        Path, typer.Option("--design", exists=True, dir_okay=False, help="Study design.")
+    ] = Path("config/study.yaml"),
+    output: Annotated[Path, typer.Option("--output", "-o", help="Result directory.")] = Path(
+        "results/study"
+    ),
+    workers: Annotated[int, typer.Option("--workers", "-j", min=1, help="Processes.")] = 6,
+) -> None:
+    """Run one stage of the v3 study (docs/protocol.md). Interrupted stages resume."""
+    run_stage(stage.value, load_study(design), output, workers)
 
-    elif model.lower() == "kernel":
-        model_path = weight_path or artifacts_dir / "kernel_model_params.pkl"
-        if not model_path.exists():
-            raise FileNotFoundError(f"Tidak menemukan parameter kernel di {model_path}")
 
-        model_state = joblib.load(model_path)
-        qsvc = QuantumKernelClassifier(
-            n_qubits=model_state["n_qubits"],
-            feature_layers=model_state["feature_layers"],
-            shots=model_state["shots"],
-            c_regularization=model_state["c_regularization"],
-            use_complex_device=model_state["use_complex_device"],
-        )
-
-        qsvc.load(artifacts_dir)
-
-        if model_state.get("trained_params") is not None:
-            qsvc.trained_params_ = model_state["trained_params"]
-
-        *_ignored, x_test, y_test = data_module.get_numpy_splits()
-        metrics = evaluate_kernel(
-            model=qsvc,
-            test_features=np.asarray(x_test),
-            test_labels=np.asarray(y_test),
-            artifacts_dir=artifacts_dir,
-        )
-        print(f"[bold cyan]Hasil evaluasi Kernel-QML:[/bold cyan] {metrics}")
-
-    else:
-        raise typer.BadParameter("Model harus 'vqc' atau 'kernel'.")
+@app.command()
+def report(
+    design: Annotated[
+        Path, typer.Option("--design", exists=True, dir_okay=False, help="Study design.")
+    ] = Path("config/study.yaml"),
+    output: Annotated[Path, typer.Option("--output", "-o", help="Result directory.")] = Path(
+        "results/study"
+    ),
+    paper: Annotated[Path, typer.Option("--paper", help="Directory for tables and figures.")] = (
+        Path("paper")
+    ),
+    confirmation: Annotated[
+        Path, typer.Option("--confirmation", help="Confirmation run; skipped if missing.")
+    ] = Path("results/confirmation"),
+) -> None:
+    """Rebuild all tables, figures and document numbers from the raw results."""
+    second = None
+    if confirmation.exists():
+        second = Results(load_study(design.with_name("confirmation.yaml")), confirmation)
+    build_report(load_study(design), output, paper, root=Path(), confirmation=second)
+    console.print(f"Tables and figures written to {paper}")
 
 
 if __name__ == "__main__":

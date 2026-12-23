@@ -1,0 +1,8 @@
+{
+  "python": "3.13.5",
+  "platform": "macOS-27.0-arm64-arm-64bit-Mach-O",
+  "numpy": "2.5.5",
+  "scikit-learn": "1.10.0",
+  "torch": "2.16.0",
+  "pennylane": "0.45.1"
+}

@@ -1,11 +1,10 @@
 # Quantum Machine Learning: Hybrid VQC vs. Quantum Kernel SVM
 
-[![Python](https://img.shields.io/badge/Python-3.11-blue?logo=python&logoColor=white)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-1.15-orange?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![PennyLane](https://img.shields.io/badge/PennyLane-0.30-lightblue?logo=pytorch&logoColor=white)](https://pennylane.ai/)
-[![Qiskit](https://img.shields.io/badge/Qiskit-0.43-purple?logo=qiskit&logoColor=white)](https://qiskit.org/)
-[![License](https://img.shields.io/badge/License-MIT-green)](https://opensource.org/licenses/MIT)
-
+[![Paper](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.17644225-blue)](https://doi.org/10.5281/zenodo.17644225)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.9%2B-orange?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![PennyLane](https://img.shields.io/badge/PennyLane-0.45%2B-lightblue)](https://pennylane.ai/)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 <p align="center">
   <img src="assets/images/qml_hero_banner.png" alt="Quantum Machine Learning" width="600">
@@ -13,214 +12,189 @@
 
 ---
 
-# Overview
+## Overview
 
-This repository hosts an Advanced Quantum Machine Learning (QML) project designed for rigorous comparative analysis and reproducible research. It implements and benchmarks two leading NISQ-era paradigms:
+This repository benchmarks two quantum machine learning models on small binary classification tasks, against
+classical models with the same tuning budget:
 
-**Hybrid Variational Quantum Classifier (VQC):** A trainable quantum-classical hybrid model optimized end-to-end using PyTorch and PennyLane.
+- **Hybrid Variational Quantum Classifier (VQC):** a trainable quantum circuit and a small neural network.
+- **Quantum Kernel Support Vector Machine (QSVM):** an SVM on a kernel computed from quantum states.
 
-**Quantum Kernel Support Vector Machine (QSVM):** A kernel-based model utilizing quantum feature maps from PennyLane and Qiskit, interfaced with a classical SVM from scikit-learn.
+It is the companion code of *Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus Stability
+of Hybrid Variational Classifiers on NISQ Simulators* ([Zenodo](https://doi.org/10.5281/zenodo.17644225)).
 
-**Status:** Active Research & Development / Reproducible Benchmarking Framework  
-**Primary Goal:** To provide a statistically grounded, open-source comparison of VQC and QSVM stability and performance on binary classification tasks, emphasizing reproducibility and cross-platform execution.
+> [!IMPORTANT]
+> **Correction to the published QSVM results.** The 50% QSVM accuracy in the paper was caused by a bug in
+> release 1.0.0 that made every kernel entry equal to 1/16. The corrected ZZ kernel still fails on this
+> pipeline, because its features are far too large for the circuit. On moons and circles, a tuned feature
+> scale makes it match the VQC and vary less between seeds, so the paper's conclusion that
+> quantum kernels are the unstable model does not hold. See [docs/paper_alignment.md](docs/paper_alignment.md).
 
 ---
 
-## Technology Stack & Framework Components
+## Results
 
-| Component                   | Library/Framework                | Description                                  |
-|-----------------------------|----------------------------------|----------------------------------------------|
-| **VQC Training/Evaluation** | PyTorch, PennyLane               | Backpropagation and quantum differentiation  |
-| **QSVM Training/Evaluation**| PennyLane, Qiskit, Scikit-learn  | Quantum kernel computation & classification  |
-| **CLI Interface & Logging** | Typer, Rich                      | Clean command execution and formatted logs   |
-| **Configuration Management**| PyYAML                           | Configurable experiment parameters           |
-| **Numerical Processing**    | NumPy                            | Data preprocessing                           |
+Test accuracy in percent, mean ± standard deviation over 30 new seeds. Every model had 30 tuning candidates on
+separate seeds, and the [protocol](docs/protocol.md) was fixed before these runs. A
+[confirmation run](docs/protocol.md#11-confirmation-run) (blue in the figure) repeated the planned tests on 30
+further seeds with wider grids and longer training. Its plan was on GitHub before it started.
+
+<!--t:summary-->
+| Model | Moons | Circles | Breast cancer |
+|---|---|---|---|
+| QSVM, fixed ZZ | 58.5 ± 1.9 | 63.7 ± 2.1 | 62.6 ± 0.6 |
+| QSVM, tuned ZZ | 91.5 ± 1.3 | 82.1 ± 0.9 | 93.8 ± 2.7 |
+| QSVM, adaptive ZZ | 90.0 ± 1.9 | 81.9 ± 0.9 | 90.8 ± 3.5 |
+| QSVM, tuned angle | 92.5 ± 1.0 | 81.9 ± 1.1 | 94.1 ± 2.2 |
+| Hybrid VQC | 90.6 ± 2.7 | 80.6 ± 1.5 | 92.8 ± 2.4 |
+| RBF-SVM | 92.7 ± 0.8 | 82.3 ± 1.0 | 93.2 ± 2.6 |
+| MLP | 92.8 ± 1.8 | 81.8 ± 1.8 | 94.8 ± 2.6 |
+| Logistic regression | 86.2 ± 0.7 | 66.6 ± 3.7 | 95.3 ± 1.9 |
+<!--/t-->
+
+<p align="center">
+  <img src="paper/figures/confirmation.png" alt="Six planned accuracy differences in both studies" width="850">
+</p>
+
+- **The ZZFeatureMap fails because of the feature scale**, to which it is unusually sensitive. Tuning the scale
+  adds <!--n:confirmation/diff/moons/zz-tuned/zz-fixed-->+33.2 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
+- **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** Both are within 2 pp of it
+  on moons and circles. The VQC is slightly worse on circles (<!--n:confirmation/diff/circles/vqc/rbf-->-1.3 pp<!--/n-->). breast_cancer can only reveal large
+  differences, because its splits share samples.
+- **Training the circuit helps a little** (<!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons over a frozen random circuit; the first study
+  overestimated it). A classical layer of the same size does as well.
+- **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
+  <!--n:noise/moons/zz-tuned/0/1024/change-->-8.8 pp<!--/n--> on moons and <!--n:noise/circles/zz-tuned/0/1024/change-->-0.1 pp<!--/n--> on circles.
+
+Noise, diagnostics, negative results and limitations are in [paper/findings.md](paper/findings.md).
 
 ---
 
 ## Methodology & Model Architecture
 
 <p align="center">
-  <img src="assets/images/qml_architecture_diagram.png" alt="Architecture Diagram" width="500">
+  <img src="assets/images/qml_architecture_diagram.png" alt="Architecture diagram" width="500">
 </p>
+
+### Data
+
+Features are standardized, expanded to degree-3 polynomials and reduced by PCA to one feature per qubit, all
+fitted on the training split. One *feature scale* then multiplies all of them. It is tuned for every model.
 
 ### Hybrid Variational Quantum Classifier (VQC)
 
 <p align="center">
-  <img src="assets/images/vqc_concept.png" alt="VQC Concept" width="400">
+  <img src="assets/images/vqc_concept.png" alt="VQC concept" width="400">
 </p>
 
-- **Architecture**: `HybridVariationalClassifier` (in `models.py`) combines a quantum layer implemented with `pennylane.QNode` and classical layers via `torch.nn.Module`.
-- **Ansatz**: `build_variational_circuit` (in `qnn_layers.py`) implements a configurable Hardware-Efficient Ansatz.
-- **Optimization**: `train_variational_model` (in `training.py`) uses `torch.optim.Adam`.
-- **Execution**: `evaluate_vqc` (in `evaluation.py`) computes final metrics on the test set.
-
----
+- **Encoding:** RZ, RY and RX rotations on each of 4 qubits, repeated twice.
+- **Ansatz:** 3 layers of trainable rotations and CNOT rings, 36 parameters.
+- **Readout:** ⟨Z⟩ of every qubit, then a 4–64–1 network with ReLU.
+- **Ablations:** a frozen random circuit, a classical layer with 36 parameters, or no layer (`mlp`).
 
 ### Quantum Kernel Support Vector Machine (QSVM)
 
 <p align="center">
-  <img src="assets/images/qsvm_concept.png" alt="QSVM Concept" width="400">
+  <img src="assets/images/qsvm_concept.png" alt="QSVM concept" width="400">
 </p>
 
-- **Architecture**: `QuantumKernelClassifier` (in `models.py`) integrates `qml.kernels` with `sklearn.svm.SVC`.
-- **Feature Map**: `build_kernel_qnode` (in `qnn_layers.py`) defines the `ZZFeatureMap`.
-- **Execution**: `evaluate_kernel` (in `evaluation.py`) computes final metrics on the test set.
+The kernel is the fidelity K(x, y) = |⟨φ(x)|φ(y)⟩|², passed to an SVM. `kernel` uses the ZZFeatureMap with 2
+layers, `kernel-angle` one RY rotation per feature, and `kernel-adaptive` the ZZFeatureMap with one trained
+bandwidth per qubit.
 
----
-
-### Main Workflow (in `main.py`)
+### Workflow
 
 <p align="center">
-  <img src="assets/images/qml_training_workflow.png" alt="Training Workflow" width="600">
-</p>
-
-- Provides `train` and `evaluate` commands for both models (`vqc`, `kernel`).
-- Integrates Typer for the CLI and `seed.py` for global seed configuration.
-
-### VQC vs QSVM Comparison
-
-<p align="center">
+  <img src="assets/images/qml_training_workflow.png" alt="Training workflow" width="600">
   <img src="assets/images/vqc_vs_qsvm_comparison.png" alt="VQC vs QSVM" width="600">
 </p>
 
+The second drawing shows the SiLU readout of release 1.0.0; the default is ReLU, as in the paper.
 
 ---
 
+## How To Run
 
-## Contact & License
+### 1. Install
 
-- **Author:** Ahmad Rasidi 
-- **Email:** rasidi.basit@gmail.com  
-- **GitHub:** [https://github.com/rasidi3112](https://github.com/rasidi3112)  
+```bash
+git clone https://github.com/rasidi3112/Quantum-Machine-Learning.git && cd Quantum-Machine-Learning
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .                 # exact versions (Python 3.12+): pip install -r requirements.txt first
+```
 
-**License:** MIT License  
+### 2. Train and evaluate one model
+
+```bash
+python -m qml_app.main train    --model vqc --seed 1001
+python -m qml_app.main evaluate --model vqc --seed 1001
+```
+
+`--model` accepts `vqc`, `vqc-frozen`, `vqc-classical`, `mlp`, `kernel`, `kernel-angle`, `kernel-adaptive`, `svm`
+and `logreg`. All options are described in [docs/configuration.md](docs/configuration.md).
+
+### 3. Rebuild the tables and figures
+
+```bash
+python -m qml_app.main report
+```
+
+This uses the raw results in `results/` and also fills in the results on this page.
+
+### 4. Repeat the study
+
+```bash
+python -m qml_app.main study tune          # then: main, robustness, kernels, verify
+python -m qml_app.main study tune --design config/confirmation.yaml --output results/confirmation
+python -m qml_app.main benchmark --output results/paper_protocol
+```
+
+Interrupted stages resume. The two studies took <!--n:environment/hours-->1.2<!--/n--> and <!--n:confirmation/environment/hours-->1.3<!--/n--> hours with six processes on an Apple M1.
+`benchmark` repeats the paper on its six seeds. `scripts/` holds the v1 bug, an independent check and an export.
 
 ---
 
 ## Project Structure
 
-```plaintex
-qml_app/
-├─ config/
-│  └─ default.yaml
-├─ qml_app/
-│  ├─ __init__.py
-│  ├─ config.py
-│  ├─ data.py
-│  ├─ evaluation.py
-│  ├─ main.py
-│  ├─ models.py
-│  ├─ qnn_layers.py
-│  ├─ training.py
-│  └─ utils/
-│     ├─ __init__.py
-│     ├─ config_utils.py
-│     ├─ logging_utils.py
-│     └─ seed.py
-└─ requirements.txt
+```plaintext
+Quantum-Machine-Learning/
+├─ config/        # default.yaml (paper), v1_repository.yaml, study.yaml, confirmation.yaml
+├─ docs/          # protocol, configuration, correction of the paper
+├─ paper/         # findings, methods, related work, tables, figures
+├─ qml_app/       # package: data, circuits, kernels, models, study, report
+├─ results/       # raw results of both studies and of the replication
+├─ scripts/
+└─ tests/
+```
 
+## Development
+
+```bash
+pip install -e ".[dev]"
+ruff check . && ruff format --check .
+pytest
 ```
 
 ---
 
+## Citation
 
-## How To Run
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/rasidi3112/Quantum-Machine-Learning.git
-cd Quantum-Machine-Learning
-```
-  
-### 2. Create and Activate Virtual Environment
-
-**macOS / Linux:**
-```bash
-python -m venv .venv
-source .venv/bin/activate
+```bibtex
+@article{rasidi2025reproducible,
+  author  = {Rasidi, Ahmad},
+  title   = {Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus
+             Stability of Hybrid Variational Classifiers on NISQ Simulators},
+  journal = {Zenodo},
+  year    = {2025},
+  doi     = {10.5281/zenodo.17644225}
+}
 ```
 
-**Windows:**
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-```
+## Contact & License
 
-### 3. Install Dependencies
+- **Author:** Ahmad Rasidi
+- **Email:** rasidi.basit@gmail.com
+- **GitHub:** [rasidi3112](https://github.com/rasidi3112)
 
-```bash
-pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-### 4. Train Models
-
-**a. Hybrid Variational Quantum Classifier (VQC)**
-```bash
-python -m qml_app.main train --model vqc --config config/default.yaml
-```
-
-**b. Quantum Kernel SVM (QSVM)**
-```bash
-python -m qml_app.main train --model kernel --config config/default.yaml
-```
-
-> **Tip:** Modify `config/default.yaml` to change datasets, qubits, layers, batch size, etc.
-  
-
-### 5. Evaluate Models
-
-```bash
-python -m qml_app.main evaluate --model vqc --config config/default.yaml
-python -m qml_app.main evaluate --model kernel --config config/default.yaml
-```
-
-<p align="center">
-  <img src="assets/images/evaluation_metrics.png" alt="Evaluation Metrics" width="500">
-</p>
-
-Evaluation results, including metrics and confusion matrices, are saved in `artifacts/`.
-
-### 6. Additional Notes
-
-**Device Selection:**
-- Apple M1/M2 → `device: mps`
-- NVIDIA GPU → `device: cuda`
-- CPU-only → `device: cpu`
-
-**Shots:**
-- `shots=null` for analytic/simulated mode (fast, ideal for CPU)
-- `shots=1024` or higher for realistic sampling on quantum hardware
-
-**Artifacts:** Check `artifacts/` for trained models, metrics, ROC curves, and confusion matrices.
-
-> **Note:** Adjust `--device` flag in `config/default.yaml` for CPU or GPU.
-
-
-### 7. Run Additional Scripts
-
-**Kernel folder:**
-```bash
-# Convert or preprocess data with convert.py
-python3 artifacts/kernel/convert.py
-
-# Run custom scripts
-python3 artifacts/kernel/script.py
-```
-
-**VQC folder:**
-```bash
-# Convert PyTorch model to JSON format
-python3 artifacts/vqc/convert_pt_to_json.py
-```
-
-**Generate boxplots for VQC and QSVM results:**
-```bash
-python generate_boxplots.py
-```
-
-
-
-
+Released under the [MIT License](LICENSE).

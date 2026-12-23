@@ -1,0 +1,7 @@
+arm,runs,identical,largest_difference
+vqc,90,90,0
+zz-tuned,90,90,0
+zz-fixed,90,90,0
+rbf,90,90,0
+vqc-frozen,90,90,0
+vqc-classical,90,90,0
