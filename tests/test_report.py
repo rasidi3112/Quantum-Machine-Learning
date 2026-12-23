@@ -64,6 +64,8 @@ def write_random_results(study: Study, output: Path) -> None:
     tuned = {name: arm.candidates[0] for name, arm in study.arms.items()}
     (output / "tuned.yaml").write_text(yaml.safe_dump(dict.fromkeys(datasets, tuned)))
     (output / "environment.json").write_text(json.dumps({"tune": {"minutes": 90}}))
+    check = {"kernel_runs": 10, "identical_accuracy": 10}
+    (output / "independent_check.json").write_text(json.dumps(check))
     if study.robustness is None:
         plan = {"commit": "abc1234", "pushed_at": "2026-12-24T00:00:00Z"}
         (output / "plan.json").write_text(json.dumps(plan))
@@ -114,8 +116,6 @@ def write_random_results(study: Study, output: Path) -> None:
     check = {"fits": 10, "identical_accuracy": 9, "mean_difference": 0.0}
     check["largest_absolute_difference"] = 0.1
     (output / "implementation_check.json").write_text(json.dumps(check))
-    check = {"kernel_runs": 10, "identical_accuracy": 10}
-    (output / "independent_check.json").write_text(json.dumps(check))
 
 
 @pytest.fixture(scope="module")
@@ -213,7 +213,9 @@ def test_committed_documents_match_the_raw_results(tmp_path):
         (tmp_path / name).parent.mkdir(exist_ok=True)
         shutil.copy(ROOT / name, tmp_path / name)
     shutil.copytree(ROOT / "results", tmp_path / "results")
-    build_report(load_study(DESIGN), tmp_path / "results/study", tmp_path / "paper", tmp_path)
+    confirmation = Results(load_study(CONFIRMATION), tmp_path / "results/confirmation")
+    study, output = load_study(DESIGN), tmp_path / "results/study"
+    build_report(study, output, tmp_path / "paper", tmp_path, confirmation)
     for name in DOCUMENTS:
         assert (tmp_path / name).read_text() == (ROOT / name).read_text(), name
 

@@ -1,0 +1,19 @@
+a,b,dataset,difference_first,p_holm_first,p_equivalence_first,verdict_first,difference,std,low,high,effect_size,p_value,p_equivalence,p_holm,verdict,confirmed,differs_first,differs_again,equivalent_first,equivalent_again
+zz-tuned,zz-fixed,moons,0.329917,1.27237e-34,1,zz-tuned better,0.33225,0.021646,0.324167,0.340333,15.3493,3.40408e-36,1,6.12734e-35,zz-tuned better,yes,True,True,False,False
+zz-tuned,zz-fixed,circles,0.1841,1.25887e-28,1,zz-tuned better,0.176583,0.0267572,0.166592,0.186575,6.59946,1.13235e-25,1,1.925e-24,zz-tuned better,yes,True,True,False,False
+zz-tuned,zz-fixed,breast_cancer,0.3125,1.59183e-17,1,zz-tuned better,0.320417,0.0290814,0.286713,0.35412,11.0179,3.52179e-18,1,5.63486e-17,zz-tuned better,yes,True,True,False,False
+zz-tuned,rbf,moons,-0.0119167,1.73761e-06,2.70028e-05,"rbf better, within margin",-0.00195,0.00640494,-0.00434164,0.000441644,-0.304452,0.106169,8.00798e-16,0.955521,equivalent,partly,True,False,True,True
+zz-tuned,rbf,circles,-0.00156667,0.791667,2.91869e-19,equivalent,-0.00618333,0.00919472,-0.0096167,-0.00274997,-0.672488,0.000938181,2.24364e-09,0.0121964,"rbf better, within margin",yes,False,False,True,True
+zz-tuned,rbf,breast_cancer,0.00625,1,0.225687,undecided,0.00875,0.0335008,-0.0300758,0.0475758,0.261188,0.648291,0.279015,1,undecided,nothing to confirm,False,False,False,False
+vqc,rbf,moons,-0.0209167,0.00256143,0.572351,rbf better,-0.00513333,0.0222245,-0.0134321,0.00316544,-0.230976,0.215904,0.000494077,1,equivalent,no,True,False,False,False
+vqc,rbf,circles,-0.0162167,2.06207e-05,0.0851081,rbf better,-0.0128667,0.0111215,-0.0170195,-0.00871382,-1.15691,6.35161e-07,0.000736443,9.52741e-06,"rbf better, within margin",yes,True,True,False,False
+vqc,rbf,breast_cancer,-0.00375,1,0.190157,undecided,0.00958333,0.031942,-0.0274359,0.0466025,0.300022,0.600518,0.284697,1,undecided,nothing to confirm,False,False,False,False
+vqc,zz-tuned,moons,-0.009,0.935723,0.0289358,equivalent,-0.00318333,0.0216431,-0.011265,0.00489832,-0.147083,0.427025,9.94766e-05,1,equivalent,yes,False,False,True,True
+vqc,zz-tuned,circles,-0.01465,0.000149027,0.0317005,"zz-tuned better, within margin",-0.00668333,0.0140292,-0.0119219,-0.00144474,-0.476387,0.0142009,7.29378e-06,0.142009,equivalent,partly,True,False,True,True
+vqc,zz-tuned,breast_cancer,-0.01,1,0.32555,undecided,0.000833333,0.0318153,-0.036039,0.0377056,0.0261929,0.963449,0.148247,1,undecided,nothing to confirm,False,False,False,False
+vqc,vqc-frozen,moons,0.03475,0.000762535,0.971483,vqc better,0.0183333,0.0295008,0.00731754,0.0293491,0.621451,0.00196084,0.3796,0.02353,vqc better,yes,True,True,False,False
+vqc,vqc-frozen,circles,0.00618333,0.935723,0.000583722,equivalent,0.0105333,0.014684,0.00505024,0.0160164,0.717335,0.000484963,0.000702266,0.00678948,"vqc better, within margin",yes,False,False,True,True
+vqc,vqc-frozen,breast_cancer,0.0383333,1,0.715093,undecided,0.02,0.0387854,-0.0249503,0.0649503,0.515657,0.370327,0.5,1,undecided,nothing to confirm,False,False,False,False
+vqc,vqc-classical,moons,-0.00853333,1,0.0337968,equivalent,-0.0101333,0.0184993,-0.0170411,-0.00322559,-0.547769,0.00549568,0.00334286,0.0604524,equivalent,yes,False,False,True,True
+vqc,vqc-classical,circles,-0.00863333,0.162185,0.00109664,equivalent,0.00263333,0.0185765,-0.00430323,0.0095699,0.141756,0.443781,9.07254e-06,1,equivalent,yes,False,False,True,True
+vqc,vqc-classical,breast_cancer,-0.0183333,1,0.464564,undecided,-0.00958333,0.0216962,-0.0347281,0.0155615,-0.441705,0.442007,0.201891,1,undecided,nothing to confirm,False,False,False,False

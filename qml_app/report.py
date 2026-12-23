@@ -559,9 +559,15 @@ def confirmation_numbers(table: pd.DataFrame, path: Path) -> dict[str, str]:
     return numbers
 
 
-def _hours(path: Path) -> str:
+def _run_numbers(path: Path) -> dict[str, str]:
+    """Duration of a study and the independent recomputation of its kernel runs."""
     environment = json.loads((path / "environment.json").read_text(encoding="utf-8"))
-    return f"{sum(stage['minutes'] for stage in environment.values()) / 60:.1f}"
+    independent = json.loads((path / "independent_check.json").read_text(encoding="utf-8"))
+    return {
+        "environment/hours": f"{sum(s['minutes'] for s in environment.values()) / 60:.1f}",
+        "independent/runs": str(independent["kernel_runs"]),
+        "independent/identical": str(independent["identical_accuracy"]),
+    }
 
 
 def refresh_document(text: str, numbers: Mapping[str, str], tables: Mapping[str, str]) -> str:
@@ -602,7 +608,6 @@ def replication_table(results: Path) -> pd.DataFrame:
 def _check_numbers(output: Path) -> dict[str, str]:
     """Formatted results of the additional checks of the first study and of the v1 code."""
     simulation = json.loads((output / "implementation_check.json").read_text(encoding="utf-8"))
-    independent = json.loads((output / "independent_check.json").read_text(encoding="utf-8"))
     different = simulation["fits"] - simulation["identical_accuracy"]
     scores = output.parent / "v1_original" / "kernel_scores.json"
     v1 = pd.DataFrame(json.loads(scores.read_text(encoding="utf-8"))["kernel_runs"])
@@ -616,8 +621,6 @@ def _check_numbers(output: Path) -> dict[str, str]:
         "implementation/different": str(different),
         "implementation/largest": f"{100 * simulation['largest_absolute_difference']:.1f} pp",
         "implementation/mean": f"{100 * simulation['mean_difference']:+.2f} pp",
-        "independent/runs": str(independent["kernel_runs"]),
-        "independent/identical": str(independent["identical_accuracy"]),
     }
 
 
@@ -661,7 +664,7 @@ def build_report(
     }
     numbers = shared_numbers(tables, results.tuned) | exploratory_numbers(tables)
     numbers |= {f"bayes/{name}": f"{100 * value:.1f}%" for name, value in bayes.items()}
-    numbers |= _check_numbers(output) | {"environment/hours": _hours(output)}
+    numbers |= _check_numbers(output) | _run_numbers(output)
 
     if confirmation is not None:
         second = _shared_tables(confirmation)
@@ -675,7 +678,7 @@ def build_report(
         overviews |= {"confirmation_accuracy": accuracy, "confirmation_tuning": tuning}
         added = shared_numbers(second, confirmation.tuned)
         added |= confirmation_numbers(both, confirmation.path)
-        added |= {"environment/hours": _hours(confirmation.path)}
+        added |= _run_numbers(confirmation.path)
         numbers |= {f"confirmation/{key}": value for key, value in added.items()}
 
     (paper / "tables").mkdir(parents=True, exist_ok=True)
