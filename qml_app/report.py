@@ -1,6 +1,7 @@
 """Tables, figures and document numbers of the v3 study and its confirmation run.
 
-Everything is computed from the raw files of the stages. Results in Markdown files are never
+Everything is computed from the raw files of the stages and, for the analyses that were added to
+version 4 of the paper, from ``supplement/results``. Results in Markdown files are never
 typed: ``<!--n:key-->`` marks a value and ``<!--t:name-->`` a table, and
 :func:`refresh_document` fills them in.
 """
@@ -27,6 +28,7 @@ from qml_app.evaluation import write_json
 from qml_app.kernels import KernelDiagnostics
 from qml_app.stats import holm, mean_interval, paired_comparison
 from qml_app.study import Study, Tuned, load_rows
+from qml_app.supplement import supplement_numbers, supplement_tables
 from qml_app.utils.config_utils import override
 
 DOCUMENTS = (
@@ -634,7 +636,12 @@ def _shared_tables(results: Results) -> dict[str, pd.DataFrame]:
 
 
 def build_report(
-    study: Study, output: Path, paper: Path, root: Path, confirmation: Results | None = None
+    study: Study,
+    output: Path,
+    paper: Path,
+    root: Path,
+    confirmation: Results | None = None,
+    supplement: Path | None = None,
 ) -> None:
     """Write all tables and figures to ``paper`` and refresh the numbers in the documents."""
     results = Results(study, output)
@@ -689,6 +696,11 @@ def build_report(
     figures.draw_all(study, results, tables, bayes, paper / "figures")
     write_json(numbers, output / "numbers.json")
     markdown = {name: _markdown(table) for name, table in overviews.items()}
+    if supplement is not None:
+        labels = {name: arm.label for name, arm in study.arms.items()}
+        numbers |= supplement_numbers(supplement)
+        added_tables = supplement_tables(supplement, labels)
+        markdown |= {name: _markdown(table) for name, table in added_tables.items()}
     for path in (root / name for name in DOCUMENTS if (root / name).exists()):
         text = path.read_text(encoding="utf-8")
         path.write_text(refresh_document(text, numbers, markdown), encoding="utf-8")
