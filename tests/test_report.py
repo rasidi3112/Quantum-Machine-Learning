@@ -86,8 +86,11 @@ def write_random_results(study: Study, output: Path) -> None:
     for settings in ("paper_protocol", "v1_repository"):
         folder = output.parent / settings
         folder.mkdir()
-        row = {"model": "vqc", "metric": "accuracy", "n": 6, "mean": 0.7, "std": 0.1}
-        pd.DataFrame([row]).to_csv(folder / "summary.csv", index=False)
+        runs = pd.DataFrame({"model": "vqc", "seed": [1, 2], "accuracy": [0.6, 0.8]})
+        runs.to_csv(folder / "per_seed.csv", index=False)
+    check = {"fits": 10, "identical_accuracy": 9, "mean_difference": 0.0}
+    check["largest_absolute_difference"] = 0.1
+    (output / "implementation_check.json").write_text(json.dumps(check))
 
 
 @pytest.fixture(scope="module")

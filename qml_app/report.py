@@ -397,13 +397,18 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
     numbers["verdict/correct"] = str(hits)
     numbers["verdict/total"] = str(int(known[list(set(expected))].to_numpy().sum()))
     for r in tables["feature_size"].itertuples():
-        numbers[f"features/{r.dataset}/rms"] = f"{r.rms:.2g}"
-        numbers[f"features/{r.dataset}/maximum"] = f"{r.median_maximum:.2g}"
+        numbers[f"features/{r.dataset}/rms"] = f"{r.rms:.1f}"
+        numbers[f"features/{r.dataset}/maximum"] = f"{r.median_maximum:.0f}"
     for r in tables["diagnostic_correlations"].itertuples():
         numbers[f"spearman/{r.dataset}/{r.diagnostic}"] = f"{r.spearman_mean:+.2f}"
     for r in tables["replication"].itertuples():
         key = f"replication/{r.settings}/{r.model}"
         numbers[key] = f"{100 * r.accuracy_mean:.1f}% ± {100 * r.accuracy_std:.1f}%"
+        numbers[f"{key}/minimum"] = f"{100 * r.accuracy_min:.1f}%"
+    sweep = tables["scale_sweep"].query("scale > 0")
+    for (dataset, arm), runs in sweep.groupby(["dataset", "arm"]):
+        best = runs.loc[runs["accuracy"].idxmax(), "scale"]
+        numbers[f"sweep/{dataset}/{arm}/best"] = f"{best:g}"
     check = tables["reproducibility"]
     numbers["verify/runs"] = str(check["runs"].sum())
     numbers["verify/identical"] = str(check["identical"].sum())
@@ -433,13 +438,15 @@ def replication_table(results: Path) -> pd.DataFrame:
     rows = [
         {"settings": "v1_original", "model": "vqc", "seeds": accuracy.n}
         | {"accuracy_mean": accuracy.mean, "accuracy_std": accuracy.std}
+        | {"accuracy_min": min(run["accuracy"] for run in original["vqc"])}
     ]
     for settings in ("paper_protocol", "v1_repository"):
-        summary = pd.read_csv(results / settings / "summary.csv")
-        for r in summary[summary["metric"] == "accuracy"].itertuples():
+        runs = pd.read_csv(results / settings / "per_seed.csv")
+        for model, accuracy in runs.groupby("model", sort=False)["accuracy"]:
             rows.append(
-                {"settings": settings, "model": r.model, "seeds": r.n}
-                | {"accuracy_mean": r.mean, "accuracy_std": r.std}
+                {"settings": settings, "model": model, "seeds": len(accuracy)}
+                | {"accuracy_mean": accuracy.mean(), "accuracy_std": accuracy.std()}
+                | {"accuracy_min": accuracy.min()}
             )
     return pd.DataFrame(rows)
 
@@ -486,6 +493,11 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
     environment = json.loads((output / "environment.json").read_text(encoding="utf-8"))
     hours = sum(stage["minutes"] for stage in environment.values()) / 60
     numbers["environment/hours"] = f"{hours:.1f}"
+    check = json.loads((output / "implementation_check.json").read_text(encoding="utf-8"))
+    numbers["implementation/fits"] = str(check["fits"])
+    numbers["implementation/different"] = str(check["fits"] - check["identical_accuracy"])
+    numbers["implementation/largest"] = f"{100 * check['largest_absolute_difference']:.1f} pp"
+    numbers["implementation/mean"] = f"{100 * check['mean_difference']:+.2f} pp"
     write_json(numbers, output / "numbers.json")
     tuning = tables["tuned_hyperparameters"].assign(
         accuracy=lambda t: t["accuracy"].map("{:.1%}".format)

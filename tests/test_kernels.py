@@ -59,6 +59,14 @@ def test_angle_kernel_matches_closed_form():
     np.testing.assert_allclose(FidelityKernel("angle", 4, 2).matrix(X, Y), expected, atol=1e-10)
 
 
+def test_zz_kernel_is_about_ten_times_narrower_than_the_angle_kernel():
+    """At small scales 1 - K grows quadratically; the pair terms enlarge its coefficient."""
+    x = 1e-3 * RNG.normal(size=(40, 4))
+    pairs = np.triu_indices(40, k=1)
+    zz, angle = (1 - FidelityKernel(name, 4, 2).matrix(x)[pairs] for name in ("zz", "angle"))
+    assert 8 < np.median(np.sqrt(zz / angle)) < 20
+
+
 def test_finite_shots_converge_to_exact_kernel():
     sampled = FidelityKernel("zz", 4, 2, shots=200_000).matrix(X)
     exact = FidelityKernel("zz", 4, 2).matrix(X)
