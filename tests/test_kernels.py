@@ -12,6 +12,7 @@ from qml_app.kernels import (
     diagnose_kernel,
     effective_rank,
     haar_kernel,
+    v1_kernel,
 )
 from qml_app.models import QuantumKernelClassifier
 from qml_app.qnn_layers import zz_feature_map
@@ -90,6 +91,11 @@ def test_constant_kernel_from_v1_is_rejected():
     model.kernel.matrix = lambda x: np.full((len(x), len(x)), 1 / 16)
     with pytest.raises(DegenerateKernelError):
         model.fit(X, np.array([0, 1] * 3))
+
+
+@pytest.mark.parametrize("shots", [None, 100])
+def test_v1_kernel_is_constant_for_exact_and_measured_outcomes(shots):
+    np.testing.assert_allclose(v1_kernel(X, shots), 1 / 16, atol=1e-12)
 
 
 def test_diagnostics_of_extreme_kernels():

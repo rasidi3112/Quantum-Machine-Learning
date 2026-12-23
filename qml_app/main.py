@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from enum import StrEnum
 from pathlib import Path
 from typing import Annotated
 
@@ -20,6 +21,7 @@ from qml_app.experiment import (
     train_run,
     validate_model_name,
 )
+from qml_app.study import load_study, run_stage
 from qml_app.utils.config_utils import load_config
 
 app = typer.Typer(
@@ -97,6 +99,29 @@ def benchmark(
         table.add_row(labels[name], *cells)
     console.print(table)
     console.print(f"Report written to {output}")
+
+
+class Stage(StrEnum):
+    tune = "tune"
+    main = "main"
+    robustness = "robustness"
+    kernels = "kernels"
+    verify = "verify"
+
+
+@app.command()
+def study(
+    stage: Annotated[Stage, typer.Argument(help="Stage to run; finished tasks are skipped.")],
+    design: Annotated[
+        Path, typer.Option("--design", exists=True, dir_okay=False, help="Study design.")
+    ] = Path("config/study.yaml"),
+    output: Annotated[Path, typer.Option("--output", "-o", help="Result directory.")] = Path(
+        "results/study"
+    ),
+    workers: Annotated[int, typer.Option("--workers", "-j", min=1, help="Processes.")] = 6,
+) -> None:
+    """Run one stage of the v3 study (docs/protocol.md). Interrupted stages resume."""
+    run_stage(stage.value, load_study(design), output, workers)
 
 
 if __name__ == "__main__":

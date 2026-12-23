@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from itertools import product
 from typing import Literal
 
 import numpy as np
@@ -91,6 +92,23 @@ def mirror_pairs(kernel: np.ndarray) -> np.ndarray:
     """Symmetric matrix from the measured pairs i < j; the diagonal is known to be 1."""
     upper = np.triu(kernel, k=1)
     return upper + upper.T + np.eye(len(upper))
+
+
+def v1_kernel(x: np.ndarray, shots: int | None = None, seed: int = 0) -> np.ndarray:
+    """Training kernel as release 1.0.0 computed it: the mean over all outcomes.
+
+    The circuit is RY(x) followed by RY(y)^dagger. The probabilities of the 2^n outcomes, exact
+    or measured, sum to one, so their mean is 2^-n for every pair. The fidelity is the
+    probability of the all-zeros outcome alone.
+    """
+    half_angles = (x[:, None] - x[None]) / 2
+    ones = np.sin(half_angles) ** 2  # probability that each qubit is measured as 1
+    bits = np.array(list(product((0, 1), repeat=x.shape[1])))
+    outcomes = np.where(bits, ones[..., None, :], 1 - ones[..., None, :]).prod(axis=-1)
+    if shots is not None:
+        outcomes /= outcomes.sum(axis=-1, keepdims=True)
+        outcomes = np.random.default_rng(seed).multinomial(shots, outcomes) / shots
+    return outcomes.mean(axis=-1)
 
 
 class FidelityKernel:
