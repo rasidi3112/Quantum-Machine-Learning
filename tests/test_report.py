@@ -102,6 +102,10 @@ def write_random_results(study: Study, output: Path) -> None:
     (output.parent / "v1_original").mkdir()
     runs = {"vqc": [{"accuracy": 0.7}, {"accuracy": 0.9}]}
     (output.parent / "v1_original" / "results.json").write_text(json.dumps(runs))
+    v1 = {"accuracy": 0.5, "f1": 0.0, "roc_auc": 0.5}
+    v1 |= {"kernel_spread_train": 1e-16, "kernel_spread_test": 1e-16}
+    scores = output.parent / "v1_original" / "kernel_scores.json"
+    scores.write_text(json.dumps({"kernel_runs": [v1, v1]}))
     for settings in ("paper_protocol", "v1_repository"):
         folder = output.parent / settings
         folder.mkdir()

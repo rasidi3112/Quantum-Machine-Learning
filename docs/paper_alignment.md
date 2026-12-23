@@ -19,9 +19,13 @@ data and predicted a single class. On a balanced test set this gives exactly 50%
 when it predicts class 1 and F1 = 0 when it predicts class 0. These are the two F1 values in Table 1 of the
 paper.
 
-The untouched v1 code with PennyLane 0.43.0 and seed 1001 confirms this: `kernel_matrix` has shape
-(16, n, n), all averaged entries are 0.0625, and all 60 test samples receive the same label.
-`scripts/demonstrate_v1_kernel_bug.py` shows the effect on all six seeds.
+The untouched v1 code with PennyLane 0.43.0 confirms this: `kernel_matrix` has shape (16, n, n), and all
+averaged entries are 0.0625 up to rounding errors of <!--n:v1/spread-->2e-16<!--/n-->. On the six seeds of the paper its accuracy
+is <!--n:v1/accuracy-->50.0% ± 0.0%<!--/n-->. Rounding decides the rest: <!--n:v1/class0-->2<!--/n--> of <!--n:v1/runs-->6<!--/n--> runs predict only
+class 0 (F1 = 0), the others only class 1 (F1 = 0.667), and the ROC-AUC lies in the range <!--n:v1/auc-->0.44–0.55<!--/n-->
+([scores](../results/v1_original/kernel_scores.json)). This is the "bimodal" pattern of Table 1. Which run gets
+which value depends on the machine and the library versions. `scripts/demonstrate_v1_kernel_bug.py` shows
+the bug without the old code.
 
 A second difference: the v1 circuit was not a ZZFeatureMap. It applied one RY rotation per
 feature, followed by gates that do not depend on the data. Such gates cancel in the fidelity, leaving

@@ -600,11 +600,18 @@ def replication_table(results: Path) -> pd.DataFrame:
 
 
 def _check_numbers(output: Path) -> dict[str, str]:
-    """Formatted results of the additional checks of the first study."""
+    """Formatted results of the additional checks of the first study and of the v1 code."""
     simulation = json.loads((output / "implementation_check.json").read_text(encoding="utf-8"))
     independent = json.loads((output / "independent_check.json").read_text(encoding="utf-8"))
     different = simulation["fits"] - simulation["identical_accuracy"]
+    scores = output.parent / "v1_original" / "kernel_scores.json"
+    v1 = pd.DataFrame(json.loads(scores.read_text(encoding="utf-8"))["kernel_runs"])
     return {
+        "v1/accuracy": f"{100 * v1['accuracy'].mean():.1f}% ± {100 * v1['accuracy'].std():.1f}%",
+        "v1/runs": str(len(v1)),
+        "v1/class0": str((v1["f1"] == 0).sum()),
+        "v1/auc": f"{v1['roc_auc'].min():.2f}–{v1['roc_auc'].max():.2f}",
+        "v1/spread": f"{v1[['kernel_spread_train', 'kernel_spread_test']].max().max():.0e}",
         "implementation/fits": str(simulation["fits"]),
         "implementation/different": str(different),
         "implementation/largest": f"{100 * simulation['largest_absolute_difference']:.1f} pp",
