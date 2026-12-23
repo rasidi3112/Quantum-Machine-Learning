@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import datetime
 from multiprocessing import current_process
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from qml_app.study import (
 )
 
 DESIGN = Path(__file__).parents[1] / "config" / "study.yaml"
+CONFIRMATION = DESIGN.with_name("confirmation.yaml")
 
 
 @pytest.fixture(scope="module")
@@ -56,6 +58,21 @@ def test_design_is_consistent():
     assert {len(arm.candidates) for arm in study.arms.values()} == {30}
     assert {name for pair in study.primary + study.exploratory for name in pair} <= set(study.arms)
     assert not set(study.tuning_seeds) & set(study.seeds)
+
+
+def test_confirmation_repeats_the_primary_tests_on_new_seeds():
+    first, second = load_study(DESIGN), load_study(CONFIRMATION)
+    assert second.seeds == list(range(3001, 3031))
+    assert {len(arm.candidates) for arm in second.arms.values()} == {54}
+    for name in ("primary", "datasets", "equivalence_margin", "tuning_seeds", "folds"):
+        assert getattr(second, name) == getattr(first, name), name
+    for name, arm in second.arms.items():
+        assert (arm.label, arm.model) == (first.arms[name].label, first.arms[name].model)
+
+
+def test_design_without_exploratory_stages_rejects_them(tmp_path):
+    with pytest.raises(ValueError, match="no 'kernels' stage"):
+        run_stage("kernels", load_study(CONFIRMATION), tmp_path, workers=1)
 
 
 def test_tuning_and_main_runs_use_disjoint_breast_cancer_rows(study):
@@ -120,6 +137,8 @@ def test_interrupted_stage_resumes_and_drops_outdated_tasks(tmp_path):
     path.write_text("\n".join(lines))
     run_tasks(_square, [{"value": v} for v in (0, 1, 2)], path, workers=1)
     assert load_rows(path).to_dict("list") == {"value": [0, 1, 2], "square": [0, -1, 4]}
+    times = [json.loads(line).get("finished") for line in path.read_text().splitlines()]
+    assert times[1] is None and datetime.fromisoformat(times[0]) <= datetime.fromisoformat(times[2])
 
 
 def _process_type(value: int) -> list[dict[str, str]]:

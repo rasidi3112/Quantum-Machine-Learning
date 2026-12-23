@@ -1,8 +1,9 @@
 """The v3 study: tuning, main runs, robustness and kernel analysis (docs/protocol.md).
 
 Every stage is a list of independent tasks. Each finished task becomes one line of a JSON-lines
-file: its key with seed and hyperparameters, and its result rows. An interrupted stage continues
-where it stopped, and a task whose hyperparameters have changed is run again.
+file: its key with seed and hyperparameters, its result rows and the time it finished. An
+interrupted stage continues where it stopped, and a task whose hyperparameters have changed is run
+again.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from functools import partial
 from importlib.metadata import version
 from itertools import product
@@ -90,8 +92,8 @@ class Study:
     primary: list[tuple[str, str]]
     exploratory: list[tuple[str, str]]
     equivalence_margin: float
-    robustness: RobustnessDesign
-    kernels: KernelDesign
+    robustness: RobustnessDesign | None = None
+    kernels: KernelDesign | None = None
 
     def config(self, dataset: str, arm: str, params: Params, pool: str) -> AppConfig:
         """Configuration of one run; later sources override earlier ones."""
@@ -107,7 +109,10 @@ def _grid_values(values: list[Any] | dict[str, list[float]]) -> list[Any]:
 
 
 def load_study(path: Path) -> Study:
-    """Read the design and check that every arm has the same number of candidates."""
+    """Read the design and check that every arm has the same number of candidates.
+
+    Exploratory comparisons and stages are optional.
+    """
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     arms = {}
     for name, spec in raw["arms"].items():
@@ -124,10 +129,10 @@ def load_study(path: Path) -> Study:
         folds=raw["tuning"]["folds"],
         arms=arms,
         primary=[tuple(pair) for pair in raw["primary"]],
-        exploratory=[tuple(pair) for pair in raw["exploratory"]],
+        exploratory=[tuple(pair) for pair in raw.get("exploratory", [])],
         equivalence_margin=raw["equivalence_margin"],
-        robustness=RobustnessDesign(**raw["robustness"]),
-        kernels=KernelDesign(**raw["kernels"]),
+        robustness=RobustnessDesign(**raw["robustness"]) if "robustness" in raw else None,
+        kernels=KernelDesign(**raw["kernels"]) if "kernels" in raw else None,
     )
 
 
@@ -193,7 +198,8 @@ def run_tasks(worker: Callable[..., Rows], keys: list[Key], path: Path, workers:
     start = time.perf_counter()
     with path.open("a", encoding="utf-8") as stream:
         for count, (key, rows) in enumerate(_finished(worker, pending, workers), start=1):
-            stream.write(json.dumps({"key": key, "rows": rows}) + "\n")
+            finished_at = datetime.now(UTC).isoformat(timespec="seconds")
+            stream.write(json.dumps({"key": key, "rows": rows, "finished": finished_at}) + "\n")
             stream.flush()
             if count % max(1, len(pending) // 20) == 0:
                 minutes = (time.perf_counter() - start) / 60
@@ -369,6 +375,8 @@ def run_stage(stage: str, study: Study, output: Path, workers: int) -> None:
 
     ``verify`` repeats every main run.
     """
+    if stage in ("robustness", "kernels") and getattr(study, stage) is None:
+        raise ValueError(f"The design has no {stage!r} stage.")
     tuned_path = output / "tuned.yaml"
     if stage != "tune" and not tuned_path.exists():
         raise FileNotFoundError(f"{tuned_path} is missing; run the 'tune' stage first.")

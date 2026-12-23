@@ -16,7 +16,9 @@ import yaml
 from qml_app.report import (
     DOCUMENTS,
     Results,
+    _comparison_overview,
     build_report,
+    confirmation_table,
     primary_table,
     refresh_document,
     robustness_table,
@@ -25,10 +27,12 @@ from qml_app.study import Study, load_study
 
 ROOT = Path(__file__).parents[1]
 DESIGN = ROOT / "config" / "study.yaml"
+CONFIRMATION = ROOT / "config" / "confirmation.yaml"
 
 
 def write_random_results(study: Study, output: Path) -> None:
-    rng = np.random.default_rng(0)
+    """Every stage of the design, and for the first study the results of the other checks."""
+    rng = np.random.default_rng(study.seeds[0])
 
     def metrics() -> dict[str, float]:
         names = ("accuracy", "f1", "roc_auc", "test_accuracy", "test_f1", "test_roc_auc")
@@ -42,11 +46,13 @@ def write_random_results(study: Study, output: Path) -> None:
         path = output / "raw" / f"{stage}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         tasks = [dict(zip(keys, values, strict=True)) for values in product(*keys.values())]
-        lines = [json.dumps({"key": key, "rows": make_rows(key)}) for key in tasks]
+        time = {"finished": "2026-12-24T01:02:03+00:00"}
+        lines = [json.dumps({"key": key, "rows": make_rows(key)} | time) for key in tasks]
         path.write_text("\n".join(lines) + "\n")
 
     datasets, arms, seeds = list(study.datasets), list(study.arms), study.seeds
-    candidates = {"candidate": list(range(30)), "seed": study.tuning_seeds}
+    count = len(study.arms["rbf"].candidates)
+    candidates = {"candidate": list(range(count)), "seed": study.tuning_seeds}
     write(
         "tune",
         {"dataset": datasets, "arm": arms} | candidates,
@@ -55,6 +61,13 @@ def write_random_results(study: Study, output: Path) -> None:
     write("main", {"dataset": datasets, "arm": arms, "seed": seeds}, lambda key: [metrics()])
     main = (output / "raw" / "main.jsonl").read_text()
     (output / "raw" / "verify.jsonl").write_text(main)
+    tuned = {name: arm.candidates[0] for name, arm in study.arms.items()}
+    (output / "tuned.yaml").write_text(yaml.safe_dump(dict.fromkeys(datasets, tuned)))
+    (output / "environment.json").write_text(json.dumps({"tune": {"minutes": 90}}))
+    if study.robustness is None:
+        plan = {"commit": "abc1234", "pushed_at": "2026-12-24T00:00:00Z"}
+        (output / "plan.json").write_text(json.dumps(plan))
+        return
 
     robustness = study.robustness
 
@@ -86,9 +99,6 @@ def write_random_results(study: Study, output: Path) -> None:
         return sweep + known
 
     write("kernels", {"dataset": datasets, "seed": seeds}, kernels)
-    first = {name: arm.candidates[0] for name, arm in study.arms.items()}
-    (output / "tuned.yaml").write_text(yaml.safe_dump(dict.fromkeys(datasets, first)))
-    (output / "environment.json").write_text(json.dumps({"tune": {"minutes": 90}}))
     (output.parent / "v1_original").mkdir()
     runs = {"vqc": [{"accuracy": 0.7}, {"accuracy": 0.9}]}
     (output.parent / "v1_original" / "results.json").write_text(json.dumps(runs))
@@ -108,6 +118,14 @@ def write_random_results(study: Study, output: Path) -> None:
 def results(tmp_path_factory) -> Results:
     study = replace(load_study(DESIGN), seeds=[1, 2, 3, 4])
     output = tmp_path_factory.mktemp("results") / "study"
+    write_random_results(study, output)
+    return Results(study, output)
+
+
+@pytest.fixture(scope="module")
+def confirmation(results) -> Results:
+    study = replace(load_study(CONFIRMATION), seeds=[5, 6, 7])
+    output = results.path.with_name("confirmation")
     write_random_results(study, output)
     return Results(study, output)
 
@@ -145,10 +163,43 @@ def test_report_writes_everything_and_fills_documents(results, tmp_path):
     assert "| Hybrid VQC |" in text and "old" not in text
 
 
-def test_latex_tables_are_plain_ascii(results, tmp_path):
-    build_report(results.study, results.path, tmp_path / "paper", root=tmp_path)
+def test_claims_are_confirmed_by_the_same_result():
+    """Rows: same sign, other sign, only one of two claims, equivalence lost, nothing claimed."""
+    first = pd.DataFrame({"a": "vqc", "b": "vqc-frozen", "dataset": list("vwxyz")})
+    second = first.copy()
+    first["difference"], second["difference"] = [3, 3, 1, 0, 3], [2, -2, 1, 3, 3]
+    first["p_holm"], second["p_holm"] = [0.01, 0.01, 0.01, 1, 1], [0.01, 0.01, 0.2, 1, 0.01]
+    first["p_equivalence"], second["p_equivalence"] = [1, 1, 0.01, 0.01, 1], [1, 1, 0.01, 0.3, 1]
+    first["verdict"] = second["verdict"] = ""
+    table = confirmation_table(first, second)
+    assert table["confirmed"].tolist() == ["yes", "no", "partly", "no", "nothing to confirm"]
+    assert table[["differs_first", "differs_again"]].sum().tolist() == [3, 1]
+    assert table[["equivalent_first", "equivalent_again"]].sum().tolist() == [2, 1]
+
+
+def test_report_adds_the_confirmation_run(results, confirmation, tmp_path):
+    (tmp_path / "README.md").write_text(
+        "<!--n:confirmation/plan/pushed--><!--/n--> <!--n:confirmation/main/first--><!--/n-->"
+        "\n<!--t:confirmation--><!--/t-->\n"
+    )
+    build_report(results.study, results.path, tmp_path / "paper", tmp_path, confirmation)
+    text = (tmp_path / "README.md").read_text()
+    assert "2026-12-24 00:00:00 UTC" in text and "2026-12-24 01:02:03 UTC" in text
+    assert text.count("| Hybrid VQC − VQC, frozen circuit |") == 3
+    assert (tmp_path / "paper" / "figures" / "confirmation.pdf").exists()
+
+
+def test_verdicts_name_the_better_model(results):
+    table = primary_table(results).iloc[[12]].assign(verdict="vqc-frozen better, within margin")
+    assert (table.iloc[0]["a"], table.iloc[0]["b"]) == ("vqc", "vqc-frozen")
+    result = _comparison_overview(table, results.study)["Result"].item()
+    assert result == "VQC, frozen circuit better, within margin"
+
+
+def test_latex_tables_are_plain_ascii(results, confirmation, tmp_path):
+    build_report(results.study, results.path, tmp_path / "paper", tmp_path, confirmation)
     tables = list((tmp_path / "paper" / "tables").glob("*.tex"))
-    assert len(tables) == 6
+    assert len(tables) == 9
     assert all(path.read_text().isascii() for path in tables)
 
 

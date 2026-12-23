@@ -1,4 +1,4 @@
-"""Tables, figures and document numbers of the v3 study.
+"""Tables, figures and document numbers of the v3 study and its confirmation run.
 
 Everything is computed from the raw files of the stages. Results in Markdown files are never
 typed: ``<!--n:key-->`` marks a value and ``<!--t:name-->`` a table, and
@@ -11,6 +11,7 @@ import json
 import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from functools import cached_property
 from itertools import product
 from pathlib import Path
@@ -25,7 +26,7 @@ from qml_app.data import bayes_accuracy, prepare_data
 from qml_app.evaluation import write_json
 from qml_app.kernels import KernelDiagnostics
 from qml_app.stats import holm, mean_interval, paired_comparison
-from qml_app.study import Study, load_rows
+from qml_app.study import Study, Tuned, load_rows
 from qml_app.utils.config_utils import override
 
 DOCUMENTS = (
@@ -57,6 +58,10 @@ class Results:
 
     def rows(self, stage: str) -> pd.DataFrame:
         return load_rows(self.path / "raw" / f"{stage}.jsonl")
+
+    @cached_property
+    def tuned(self) -> Tuned:
+        return yaml.safe_load((self.path / "tuned.yaml").read_text(encoding="utf-8"))
 
     @cached_property
     def overlap(self) -> dict[str, float]:
@@ -133,6 +138,30 @@ def primary_table(results: Results) -> pd.DataFrame:
     return table
 
 
+def confirmation_table(first: pd.DataFrame, second: pd.DataFrame) -> pd.DataFrame:
+    """The primary comparisons of both studies and whether the claims of the first hold again.
+
+    The first study can claim a significant difference, equivalence, or both about a comparison.
+    A difference is confirmed if it is significant again with the same sign.
+    """
+    kept = ["difference", "p_holm", "p_equivalence", "verdict"]
+    keys = ["a", "b", "dataset"]
+    table = first[keys + kept].merge(second, on=keys, suffixes=("_first", ""), validate="1:1")
+    same_sign = table["difference"] * table["difference_first"] > 0
+    claims = {
+        "differs": (table["p_holm_first"] < 0.05, same_sign & (table["p_holm"] < 0.05)),
+        "equivalent": (table["p_equivalence_first"] < 0.05, table["p_equivalence"] < 0.05),
+    }
+    made = sum(claim.astype(int) for claim, _ in claims.values())
+    held = sum((claim & again).astype(int) for claim, again in claims.values())
+    table["confirmed"] = np.select(
+        [made == 0, held == made, held > 0], ["nothing to confirm", "yes", "partly"], "no"
+    )
+    for name, (claim, again) in claims.items():
+        table[f"{name}_first"], table[f"{name}_again"] = claim, claim & again
+    return table
+
+
 def tuning_table(results: Results) -> pd.DataFrame:
     """Frozen hyperparameters, their tuning accuracy and values at the edge of a grid.
 
@@ -140,10 +169,9 @@ def tuning_table(results: Results) -> pd.DataFrame:
     loss if there are several.
     """
     accuracy = results.rows("tune").groupby(["dataset", "arm", "candidate"])["accuracy"].mean()
-    tuned = yaml.safe_load((results.path / "tuned.yaml").read_text(encoding="utf-8"))
     rows = []
     for dataset, (name, arm) in product(results.study.datasets, results.study.arms.items()):
-        params, scores = tuned[dataset][name], accuracy[dataset, name]
+        params, scores = results.tuned[dataset][name], accuracy[dataset, name]
         edges = {}
         for key, value in params.items():
             grid = sorted({candidate[key] for candidate in arm.candidates})
@@ -313,6 +341,10 @@ def _shots_label(shots: float | None) -> str:
 # Output -------------------------------------------------------------------------------------
 
 
+def _utc(time: str) -> str:
+    return f"{datetime.fromisoformat(time):%Y-%m-%d %H:%M:%S} UTC"
+
+
 def _p(value: float) -> str:
     return "< 0.001" if value < 0.001 else f"{value:.3f}"
 
@@ -347,6 +379,11 @@ def _accuracy_overview(table: pd.DataFrame, study: Study, arms: Iterable[str]) -
     return pd.DataFrame(overview)
 
 
+def _with_labels(verdicts: pd.Series, labels: Mapping[str, str]) -> pd.Series:
+    """Verdicts such as "vqc better" with the label of the model instead of its name."""
+    return verdicts.str.replace(r"^\S+(?= better)", lambda m: labels[m[0]], regex=True)
+
+
 def _comparison_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
     labels = {name: arm.label for name, arm in study.arms.items()}
     columns = {
@@ -361,8 +398,25 @@ def _comparison_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
         columns |= {"p (Holm)": table["p_holm"].map(_p)}
     columns |= {"p (equivalence)": table["p_equivalence"].map(_p)}
     if "verdict" in table:
-        columns |= {"Result": table["verdict"].replace(labels, regex=True)}
+        columns |= {"Result": _with_labels(table["verdict"], labels)}
     return pd.DataFrame(columns)
+
+
+def _confirmation_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
+    labels = {name: arm.label for name, arm in study.arms.items()}
+    first, second = (_with_labels(table[n], labels) for n in ("verdict_first", "verdict"))
+    return pd.DataFrame(
+        {
+            "Comparison": [f"{labels[r.a]} − {labels[r.b]}" for r in table.itertuples()],
+            "Dataset": table["dataset"].map(figures.DATASETS),
+            "First study (pp)": table["difference_first"].map(_points) + ", " + first,
+            "Confirmation (pp)": table["difference"].map(_points) + ", " + second,
+            "95% CI": [f"{_points(r.low)} to {_points(r.high)}" for r in table.itertuples()],
+            "p (Holm)": table["p_holm"].map(_p),
+            "p (equivalence)": table["p_equivalence"].map(_p),
+            "Confirmed": table["confirmed"],
+        }
+    )
 
 
 def _tuning_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
@@ -396,8 +450,8 @@ def _robustness_overview(table: pd.DataFrame, study: Study) -> pd.DataFrame:
     )
 
 
-def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
-    """Formatted value for every key that a document may refer to."""
+def shared_numbers(tables: Mapping[str, pd.DataFrame], tuned: Tuned) -> dict[str, str]:
+    """Formatted values that both studies have: accuracies, comparisons, tuning, repetition."""
     numbers = {}
     for r in tables["main_results"].itertuples():
         key = f"main/{r.dataset}/{r.arm}"
@@ -408,7 +462,7 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
         numbers[f"{key}/auc"] = f"{r.roc_auc_mean:.3f}"
         numbers[f"{key}/test60"] = f"{100 * r.test_accuracy_mean:.1f}%"
     for name in ("primary_comparisons", "exploratory_comparisons"):
-        for r in tables[name].itertuples():
+        for r in tables[name].itertuples() if name in tables else ():
             key = f"diff/{r.dataset}/{r.a}/{r.b}"
             numbers[key] = f"{_points(r.difference)} pp"
             numbers[f"{key}/ci"] = f"{_points(r.low)} to {_points(r.high)}"
@@ -417,6 +471,29 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
             numbers[f"{key}/equivalence"] = _p(r.p_equivalence)
             if name == "primary_comparisons":
                 numbers[f"{key}/holm"] = _p(r.p_holm)
+    tuning = tables["tuned_hyperparameters"]
+    at_edge = tuning[tuning["at_grid_edge"] != ""]
+    numbers["edge/models"], numbers["edge/total"] = str(len(at_edge)), str(len(tuning))
+    for name, count in at_edge["at_grid_edge"].str.split(", ").explode().value_counts().items():
+        numbers[f"edge/{name}"] = str(count)
+    for r in at_edge.itertuples():
+        numbers[f"edge/{r.dataset}/{r.arm}"] = f"{100 * r.edge_gain:.1f} pp"
+    for r in tuning.itertuples():
+        numbers[f"tuned/{r.dataset}/{r.arm}/accuracy"] = f"{100 * r.accuracy:.1f}%"
+    for dataset, arms in tuned.items():
+        for arm, params in arms.items():
+            for name, value in params.items():
+                numbers[f"tuned/{dataset}/{arm}/{name.split('.')[1]}"] = f"{value:,g}"
+    check = tables["reproducibility"]
+    numbers["verify/runs"] = str(check["runs"].sum())
+    numbers["verify/identical"] = str(check["identical"].sum())
+    numbers["verify/largest"] = f"{check['largest_difference'].max():.2g}"
+    return numbers
+
+
+def exploratory_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
+    """Formatted values of the replication and of the analyses that only the first study has."""
+    numbers = {}
     for r in tables["robustness"].itertuples():
         key = f"noise/{r.dataset}/{r.arm}/{r.noise:g}/{r.shots}"
         numbers[key] = f"{100 * r.accuracy_mean:.1f}%"
@@ -459,18 +536,27 @@ def collect_numbers(tables: Mapping[str, pd.DataFrame]) -> dict[str, str]:
     for (dataset, arm), runs in sweep.groupby(["dataset", "arm"]):
         best = runs.loc[runs["accuracy"].idxmax(), "scale"]
         numbers[f"sweep/{dataset}/{arm}/best"] = f"{best:g}"
-    tuning = tables["tuned_hyperparameters"]
-    at_edge = tuning[tuning["at_grid_edge"] != ""]
-    numbers["edge/models"], numbers["edge/total"] = str(len(at_edge)), str(len(tuning))
-    for name, count in at_edge["at_grid_edge"].str.split(", ").explode().value_counts().items():
-        numbers[f"edge/{name}"] = str(count)
-    for r in at_edge.itertuples():
-        numbers[f"edge/{r.dataset}/{r.arm}"] = f"{100 * r.edge_gain:.1f} pp"
-    check = tables["reproducibility"]
-    numbers["verify/runs"] = str(check["runs"].sum())
-    numbers["verify/identical"] = str(check["identical"].sum())
-    numbers["verify/largest"] = f"{check['largest_difference'].max():.2g}"
     return numbers
+
+
+def confirmation_numbers(table: pd.DataFrame, path: Path) -> dict[str, str]:
+    """How many claims were confirmed, and when the plan was pushed and the tasks finished."""
+    numbers = {}
+    for claim in ("differs", "equivalent"):
+        numbers[f"claims/{claim}"] = str(table[f"{claim}_first"].sum())
+        numbers[f"claims/{claim}/confirmed"] = str(table[f"{claim}_again"].sum())
+    plan = json.loads((path / "plan.json").read_text(encoding="utf-8"))
+    numbers["plan/commit"], numbers["plan/pushed"] = plan["commit"], _utc(plan["pushed_at"])
+    for stage in ("tune", "main"):
+        lines = (path / "raw" / f"{stage}.jsonl").read_text(encoding="utf-8").splitlines()
+        times = [json.loads(line)["finished"] for line in lines]
+        numbers[f"{stage}/first"], numbers[f"{stage}/last"] = _utc(min(times)), _utc(max(times))
+    return numbers
+
+
+def _hours(path: Path) -> str:
+    environment = json.loads((path / "environment.json").read_text(encoding="utf-8"))
+    return f"{sum(stage['minutes'] for stage in environment.values()) / 60:.1f}"
 
 
 def refresh_document(text: str, numbers: Mapping[str, str], tables: Mapping[str, str]) -> str:
@@ -508,14 +594,37 @@ def replication_table(results: Path) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
-    """Write all tables and figures to ``paper`` and refresh the numbers in the documents."""
-    results = Results(study, output)
-    tables = {
+def _check_numbers(output: Path) -> dict[str, str]:
+    """Formatted results of the additional checks of the first study."""
+    simulation = json.loads((output / "implementation_check.json").read_text(encoding="utf-8"))
+    independent = json.loads((output / "independent_check.json").read_text(encoding="utf-8"))
+    different = simulation["fits"] - simulation["identical_accuracy"]
+    return {
+        "implementation/fits": str(simulation["fits"]),
+        "implementation/different": str(different),
+        "implementation/largest": f"{100 * simulation['largest_absolute_difference']:.1f} pp",
+        "implementation/mean": f"{100 * simulation['mean_difference']:+.2f} pp",
+        "independent/runs": str(independent["kernel_runs"]),
+        "independent/identical": str(independent["identical_accuracy"]),
+    }
+
+
+def _shared_tables(results: Results) -> dict[str, pd.DataFrame]:
+    return {
         "main_results": main_table(results),
         "primary_comparisons": primary_table(results),
-        "exploratory_comparisons": comparison_table(results, study.exploratory),
         "tuned_hyperparameters": tuning_table(results),
+        "reproducibility": reproducibility_table(results),
+    }
+
+
+def build_report(
+    study: Study, output: Path, paper: Path, root: Path, confirmation: Results | None = None
+) -> None:
+    """Write all tables and figures to ``paper`` and refresh the numbers in the documents."""
+    results = Results(study, output)
+    tables = _shared_tables(results) | {
+        "exploratory_comparisons": comparison_table(results, study.exploratory),
         "feature_size": feature_table(results),
         "robustness": robustness_table(results),
         "robustness_by_c": regularization_table(results),
@@ -523,7 +632,6 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "kernel_diagnostics": diagnostics_table(results),
         "diagnostic_correlations": correlation_table(results),
         "sweep_verdicts": verdict_table(results),
-        "reproducibility": reproducibility_table(results),
         "replication": replication_table(output.parent),
     }
     overviews = {
@@ -534,37 +642,36 @@ def build_report(study: Study, output: Path, paper: Path, root: Path) -> None:
         "robustness": _robustness_overview(tables["robustness"], study),
         "tuning": _tuning_overview(tables["tuned_hyperparameters"], study),
     }
-    (paper / "tables").mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        table.to_csv(paper / "tables" / f"{name}.csv", index=False, float_format="%.6g")
-    for name, table in overviews.items():
-        (paper / "tables" / f"{name}.tex").write_text(_latex(table), encoding="utf-8")
-
     bayes = {
         name: bayes_accuracy(study.config(name, "rbf", {}, "all").data)
         for name in study.datasets
         if name != "breast_cancer"
     }
-    figures.draw_all(study, results, tables, bayes, paper / "figures")
-
-    numbers = collect_numbers(tables)
+    numbers = shared_numbers(tables, results.tuned) | exploratory_numbers(tables)
     numbers |= {f"bayes/{name}": f"{100 * value:.1f}%" for name, value in bayes.items()}
-    tuned = yaml.safe_load((output / "tuned.yaml").read_text(encoding="utf-8"))
-    for dataset, arms in tuned.items():
-        for arm, params in arms.items():
-            for name, value in params.items():
-                numbers[f"tuned/{dataset}/{arm}/{name.split('.')[1]}"] = f"{value:,g}"
-    environment = json.loads((output / "environment.json").read_text(encoding="utf-8"))
-    hours = sum(stage["minutes"] for stage in environment.values()) / 60
-    numbers["environment/hours"] = f"{hours:.1f}"
-    check = json.loads((output / "implementation_check.json").read_text(encoding="utf-8"))
-    numbers["implementation/fits"] = str(check["fits"])
-    numbers["implementation/different"] = str(check["fits"] - check["identical_accuracy"])
-    numbers["implementation/largest"] = f"{100 * check['largest_absolute_difference']:.1f} pp"
-    numbers["implementation/mean"] = f"{100 * check['mean_difference']:+.2f} pp"
-    check = json.loads((output / "independent_check.json").read_text(encoding="utf-8"))
-    numbers["independent/runs"] = str(check["kernel_runs"])
-    numbers["independent/identical"] = str(check["identical_accuracy"])
+    numbers |= _check_numbers(output) | {"environment/hours": _hours(output)}
+
+    if confirmation is not None:
+        second = _shared_tables(confirmation)
+        both = confirmation_table(tables["primary_comparisons"], second["primary_comparisons"])
+        tables |= {f"confirmation_{name}": table for name, table in second.items()}
+        tables["confirmation"] = both
+        arms = confirmation.study.arms
+        accuracy = _accuracy_overview(second["main_results"], confirmation.study, list(arms))
+        tuning = _tuning_overview(second["tuned_hyperparameters"], confirmation.study)
+        overviews |= {"confirmation": _confirmation_overview(both, confirmation.study)}
+        overviews |= {"confirmation_accuracy": accuracy, "confirmation_tuning": tuning}
+        added = shared_numbers(second, confirmation.tuned)
+        added |= confirmation_numbers(both, confirmation.path)
+        added |= {"environment/hours": _hours(confirmation.path)}
+        numbers |= {f"confirmation/{key}": value for key, value in added.items()}
+
+    (paper / "tables").mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        table.to_csv(paper / "tables" / f"{name}.csv", index=False, float_format="%.6g")
+    for name, table in overviews.items():
+        (paper / "tables" / f"{name}.tex").write_text(_latex(table), encoding="utf-8")
+    figures.draw_all(study, results, tables, bayes, paper / "figures")
     write_json(numbers, output / "numbers.json")
     markdown = {name: _markdown(table) for name, table in overviews.items()}
     for path in (root / name for name in DOCUMENTS if (root / name).exists()):

@@ -21,7 +21,7 @@ from qml_app.experiment import (
     train_run,
     validate_model_name,
 )
-from qml_app.report import build_report
+from qml_app.report import Results, build_report
 from qml_app.study import load_study, run_stage
 from qml_app.utils.config_utils import load_config
 
@@ -136,9 +136,15 @@ def report(
     paper: Annotated[Path, typer.Option("--paper", help="Directory for tables and figures.")] = (
         Path("paper")
     ),
+    confirmation: Annotated[
+        Path, typer.Option("--confirmation", help="Confirmation run; skipped if missing.")
+    ] = Path("results/confirmation"),
 ) -> None:
     """Rebuild all tables, figures and document numbers from the raw results."""
-    build_report(load_study(design), output, paper, root=Path())
+    second = None
+    if confirmation.exists():
+        second = Results(load_study(design.with_name("confirmation.yaml")), confirmation)
+    build_report(load_study(design), output, paper, root=Path(), confirmation=second)
     console.print(f"Tables and figures written to {paper}")
 
 

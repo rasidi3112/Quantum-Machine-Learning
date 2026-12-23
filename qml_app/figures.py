@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from itertools import product
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 _INK, _MUTED, _GRID, _BAND = "#191919", "#666666", "#e3e3e3", "#f3f3f3"
 _BLUE, _ORANGE, _AQUA, _YELLOW = "#257de0", "#f47230", "#00b894", "#f2a600"
 _SHOTS = {"exact": "#0e3d7e", "1024": "#257de0", "128": "#84b9f3"}
+_STUDIES = {"First study": "#8c8c8c", "Confirmation run": _BLUE}
 
 DATASETS = {"moons": "Moons", "circles": "Circles", "breast_cancer": "Breast cancer"}
 _FAMILIES = {
@@ -137,29 +139,35 @@ def _accuracy_by_arm(
     return figure
 
 
-def _primary_comparisons(study: Study, table: pd.DataFrame) -> plt.Figure:
-    """The effect of the feature scale is far larger than the rest and has its own axes."""
-    pairs = list(dict.fromkeys(zip(table["a"], table["b"], strict=True)))
+def _primary_comparisons(study: Study, tables: Mapping[str, pd.DataFrame]) -> plt.Figure:
+    """The comparisons of one study, or of both next to each other.
+
+    The effect of the feature scale is far larger than the rest and has its own axes.
+    """
+    pairs = study.primary
     margin = 100 * study.equivalence_margin
+    colors = _STUDIES if len(tables) > 1 else dict.fromkeys(tables, _BLUE)
+    offsets = dict(zip(tables, [0.17, -0.17] if len(tables) > 1 else [0], strict=True))
     blocks = (pairs[:1], pairs[1:])
     figure, axes = plt.subplots(
         2,
         len(study.datasets),
-        figsize=(10, 4),
+        figsize=(10, 4 if len(tables) == 1 else 4.8),
         sharey="row",
         layout="constrained",
         height_ratios=[1.6, len(pairs) - 1],
     )
-    cells = table.set_index(["dataset", "a", "b"])
+    cells = {name: table.set_index(["dataset", "a", "b"]) for name, table in tables.items()}
     for index, (row, block) in enumerate(zip(axes, blocks, strict=True)):
         for ax, dataset in zip(row, study.datasets, strict=True):
             ax.axvspan(-margin, margin, color=_BAND, zorder=0)
             ax.axvline(0, color=_MUTED, linewidth=1, zorder=1)
-            for y, pair in enumerate(reversed(block)):
-                cell = cells.loc[(dataset, *pair)]
-                ax.plot([100 * cell["low"], 100 * cell["high"]], [y, y], color=_BLUE, linewidth=2)
-                face = _BLUE if cell["p_holm"] < 0.05 else "white"
-                ring = {"edgecolor": _BLUE, "linewidth": 2, "zorder": 3}
+            for (row_index, pair), name in product(enumerate(reversed(block)), tables):
+                cell, color = cells[name].loc[(dataset, *pair)], colors[name]
+                y = row_index + offsets[name]
+                ax.plot([100 * cell["low"], 100 * cell["high"]], [y, y], color=color, linewidth=2)
+                face = color if cell["p_holm"] < 0.05 else "white"
+                ring = {"edgecolor": color, "linewidth": 2, "zorder": 3}
                 ax.scatter(100 * cell["difference"], y, s=46, color=face, **ring)
             ax.grid(axis="x")
             labels = [f"{study.arms[a].label} − {study.arms[b].label}" for a, b in reversed(block)]
@@ -176,7 +184,9 @@ def _primary_comparisons(study: Study, table: pd.DataFrame) -> plt.Figure:
         Line2D([], [], color="white", label="Not significant", **dot),
         Line2D([], [], color=_BAND, linewidth=8, label=f"Equivalence margin (±{margin:g} points)"),
     ]
-    figure.legend(handles=handles, loc="outside upper left", ncols=3)
+    if len(tables) > 1:
+        handles += [Line2D([], [], color=colors[n], linewidth=2, label=n) for n in tables]
+    figure.legend(handles=handles, loc="outside upper left", ncols=len(handles))
     return figure
 
 
@@ -309,11 +319,15 @@ def draw_all(
 ) -> None:
     drawn = {
         "accuracy": _accuracy_by_arm(study, results.rows("main"), tables["main_results"], bayes),
-        "primary_comparisons": _primary_comparisons(study, tables["primary_comparisons"]),
+        "primary_comparisons": _primary_comparisons(study, {"": tables["primary_comparisons"]}),
         "scale_sweep": _scale_sweep(study, tables["scale_sweep"]),
         "robustness": _robustness(study, tables["robustness"]),
         "kernel_diagnostics": _kernel_diagnostics(study, results.rows("kernels")),
         "rank_against_accuracy": _rank_against_accuracy(study, tables["scale_sweep"]),
     }
+    if "confirmation" in tables:
+        both = ("primary_comparisons", "confirmation_primary_comparisons")
+        compared = dict(zip(_STUDIES, (tables[name] for name in both), strict=True))
+        drawn["confirmation"] = _primary_comparisons(study, compared)
     for name, figure in drawn.items():
         _save(figure, folder, name)
