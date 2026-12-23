@@ -257,3 +257,16 @@ are in [paper/findings.md](../paper/findings.md#confirmation-run).
 
 One weakness of the plan showed afterwards. The smallest learning rate of the first study, 0.003, had been left
 out, and the new smallest value, 0.01, was then selected for most networks.
+
+## 12. Analyses outside the protocol
+
+*Added with version 3.1.0, after both studies.* Sections 1 to 11 are unchanged. The analyses in
+[supplement/](../supplement/README.md) were made while version 4 of the paper was written. They are exploratory, repeat
+no tuning and change no decision rule. Two of them change how results of the studies are read:
+
+- **Diagonal of noisy kernels.** Section 7 sets the diagonal of noisy training kernels to 1. The losses of the tuned
+  ZZ kernel under gate noise come mostly from this rule and not from the noise
+  ([findings](../paper/findings.md#gate-noise-and-the-diagonal-of-the-kernel)).
+- **Second platform.** All main runs were repeated on Linux x86-64. The benefit of training the circuit on circles
+  (RQ3) is not significant there ([findings](../paper/findings.md#second-platform)). By the rules of section 11 the
+  confirmation run decides, and its result stands as reported. We no longer regard this benefit as established.

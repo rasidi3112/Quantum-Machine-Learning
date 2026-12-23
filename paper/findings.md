@@ -1,6 +1,7 @@
 # Findings
 
-Material for a revised paper. All results are filled in from the result files by
+Results behind [version 4 of the paper](https://doi.org/10.5281/zenodo.25580196)
+([PDF](Quantum_Machine_Learning_V4.pdf)). All results are filled in from the result files by
 `python -m qml_app.main report`. Only settings and quotations are typed. Source files are named in brackets.
 
 **How to read it.** Accuracy is test accuracy, the mean over 30 seeds. Differences are in percentage points
@@ -14,6 +15,10 @@ breast_cancer are wide because its splits share samples.
 3001–3030) repeats its 18 planned tests with wider grids and up to 1000 epochs. Its plan was on GitHub before
 it started ([protocol](../docs/protocol.md#11-confirmation-run)). Where the two disagree, the confirmation run
 decides; this rule was part of the plan. Exploratory results are from the first study only.
+
+**Analyses outside the protocol.** Results from [supplement/](../supplement/README.md) were added after both studies:
+the diagonal of noisy kernels (RQ4), the [second platform](#second-platform) and a test of variances. They are
+marked as such.
 
 ## Overview
 
@@ -173,8 +178,8 @@ study. The VQC is slightly worse on circles.**
 
 ## RQ3. Quantum layer or classical readout?
 
-**Training the circuit helps a little, but a classical layer of the same size does as well. Nothing points to a
-specifically quantum contribution.**
+**Training the circuit helps a little on moons, but a classical layer of the same size does as well. On circles a
+benefit is not established. Nothing points to a specifically quantum contribution.**
 
 - *Primary, confirmed at half the size.* On moons training the circuit adds <!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over the same
   circuit frozen at random weights in the first study, but <!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n-->
@@ -184,7 +189,10 @@ specifically quantum contribution.**
   from <!--n:tuned/moons/vqc/accuracy-->91.9%<!--/n--> to <!--n:confirmation/tuned/moons/vqc/accuracy-->92.4%<!--/n-->. The benefit could shrink further (see Limitations).
 - *Primary.* On circles the first study found equivalence (<!--n:diff/circles/vqc/vqc-frozen-->+0.6 pp<!--/n-->). The confirmation run confirms
   that the difference is below 2 pp and finds a small benefit (<!--n:confirmation/diff/circles/vqc/vqc-frozen-->+1.1 pp<!--/n-->,
-  p = <!--n:confirmation/diff/circles/vqc/vqc-frozen/holm-->0.007<!--/n-->). breast_cancer is undecided in both.
+  p = <!--n:confirmation/diff/circles/vqc/vqc-frozen/holm-->0.007<!--/n-->). This benefit is not robust. On a [second platform](#second-platform) it is
+  <!--n:supplement/platforms/confirmation/circles/vqc/vqc-frozen-->+0.9 pp<!--/n--> and no longer significant (p = <!--n:supplement/platforms/confirmation/circles/vqc/vqc-frozen/holm-->0.151<!--/n-->), because a single VQC run (seed <!--n:supplement/platforms/confirmation/circles/vqc/worst/seed-->3012<!--/n-->) changed by
+  <!--n:supplement/platforms/confirmation/circles/vqc/worst-->-5.9 pp<!--/n-->. On moons the benefit is significant on both platforms (<!--n:supplement/platforms/confirmation/moons/vqc/vqc-frozen-->+2.0 pp<!--/n-->, p = <!--n:supplement/platforms/confirmation/moons/vqc/vqc-frozen/holm-->0.020<!--/n--> on the second). We
+  therefore regard it as confirmed only on moons. breast_cancer is undecided in both studies.
 - *Primary, confirmed.* A classical layer with the same 36 parameters is equivalent to the circuit on moons
   (<!--n:diff/moons/vqc/vqc-classical-->-0.9 pp<!--/n--> and <!--n:confirmation/diff/moons/vqc/vqc-classical-->-1.0 pp<!--/n-->) and circles (<!--n:diff/circles/vqc/vqc-classical-->-0.9 pp<!--/n--> and
   <!--n:confirmation/diff/circles/vqc/vqc-classical-->+0.3 pp<!--/n-->), and undecided on breast_cancer.
@@ -199,11 +207,13 @@ specifically quantum contribution.**
 
 ## RQ4. Finite shots and gate noise
 
-**It depends on the dataset and on C. The settings that are best in exact simulation can be the most
-fragile.** All of this is exploratory [tables/robustness.csv, tables/robustness_by_c.csv,
+**Finite shots are costly for the tuned ZZ kernel where tuning on exact kernels chose a large C. Gate noise of up to
+p = 1% alone costs it little.** All of this is exploratory [tables/robustness.csv, tables/robustness_by_c.csv,
 figures/robustness.pdf].
 
-Mean accuracy in percent. "Noise" is the depolarizing probability per gate and qubit.
+Mean accuracy in percent, as planned in the protocol. "Noise" is the depolarizing probability per gate and qubit. For
+the QSVMs, the noise columns also contain the effect of a diagonal that was set to 1; see
+[below](#gate-noise-and-the-diagonal-of-the-kernel).
 
 <!--t:robustness-->
 | Dataset | Model | Exact | 1024 shots | 128 shots | Noise 0.1% | Noise 1% | Noise 1%, 1024 shots |
@@ -249,17 +259,59 @@ test sample.
   <!--n:noise/circles/vqc/0/1024/change-->-1.4 pp<!--/n--> and <!--n:noise/breast_cancer/vqc/0/1024/change-->-1.6 pp<!--/n--> (moons, circles,
   breast_cancer), 128 shots by <!--n:noise/moons/vqc/0/128/change-->-6.8 pp<!--/n-->, <!--n:noise/circles/vqc/0/128/change-->-8.5 pp<!--/n--> and
   <!--n:noise/breast_cancer/vqc/0/128/change-->-6.1 pp<!--/n-->.
-- **Gate noise** at p = 0.1% changes the tuned ZZ kernel by <!--n:noise/moons/zz-tuned/0.001/exact/change-->-3.7 pp<!--/n--> on
-  moons, <!--n:noise/circles/zz-tuned/0.001/exact/change-->-0.0 pp<!--/n--> on circles and
-  <!--n:noise/breast_cancer/zz-tuned/0.001/exact/change-->-4.9 pp<!--/n--> on breast_cancer, and hardly affects the VQC. At
-  p = 3% the VQC breaks down (<!--n:noise/circles/vqc/0.03/exact-->55.3%<!--/n--> on circles,
-  <!--n:noise/breast_cancer/vqc/0.03/exact-->44.3%<!--/n--> on breast_cancer, below the majority class).
-- The shallow angle map with 4 noise locations per encoding is more robust to gate noise than the ZZ map
-  with 76: <!--n:noise/breast_cancer/angle/0.01/exact/change-->-0.9 pp<!--/n--> against
-  <!--n:noise/breast_cancer/zz-tuned/0.01/exact/change-->-10.2 pp<!--/n--> on breast_cancer at p = 1%.
-- With finite shots, accuracy is not monotonic in the gate noise. On moons at 1024 shots the ZZ kernel has
-  <!--n:noise/moons/zz-tuned/0/1024-->82.4%<!--/n-->, <!--n:noise/moons/zz-tuned/0.001/1024-->77.7%<!--/n--> and
-  <!--n:noise/moons/zz-tuned/0.01/1024-->83.7%<!--/n--> at p = 0, 0.1% and 1%. We did not investigate why.
+- **Gate noise, VQC.** Noise of p = 0.1% hardly affects it. At p = 1% it changes by <!--n:noise/moons/vqc/0.01/exact/change-->-2.4 pp<!--/n-->,
+  <!--n:noise/circles/vqc/0.01/exact/change-->-9.8 pp<!--/n--> and <!--n:noise/breast_cancer/vqc/0.01/exact/change-->-11.3 pp<!--/n-->, and at p = 3% it breaks down (<!--n:noise/circles/vqc/0.03/exact-->55.3%<!--/n--> on
+  circles, <!--n:noise/breast_cancer/vqc/0.03/exact-->44.3%<!--/n--> on breast_cancer, below the majority class).
+- **Gate noise, kernels.** In the table above, p = 0.1% changes the tuned ZZ kernel by <!--n:noise/moons/zz-tuned/0.001/exact/change-->-3.7 pp<!--/n--> on moons and
+  <!--n:noise/breast_cancer/zz-tuned/0.001/exact/change-->-4.9 pp<!--/n--> on breast_cancer. With 1024 shots its accuracy on moons even falls and rises again
+  (<!--n:noise/moons/zz-tuned/0/1024-->82.4%<!--/n-->, <!--n:noise/moons/zz-tuned/0.001/1024-->77.7%<!--/n--> and <!--n:noise/moons/zz-tuned/0.01/1024-->83.7%<!--/n--> at p = 0, 0.1% and 1%). Both effects come from a rule of
+  the protocol and not from the noise, as the next section shows.
+
+### Gate noise and the diagonal of the kernel
+
+*Follow-up analysis outside the protocol, done after both studies*
+[[supplement/noisy_diagonal.py](../supplement/noisy_diagonal.py), supplement/results/noisy_diagonal.csv].
+
+**With a measured diagonal, gate noise of up to p = 1% changes the accuracy of the tuned ZZ kernel by at most about
+<!--n:supplement/noise/largest/zz-tuned/measured-->0.5 pp<!--/n-->.** Version 3.0.0 of this document blamed the noise for the losses above. That was wrong.
+
+The protocol sets the diagonal of every noisy training kernel to 1, because K(x, x) = 1 is known. The follow-up
+repeats the runs with the diagonal that the noisy circuit returns. Mean accuracy of the tuned ZZ kernel in percent:
+
+<!--t:supplement_diagonal-->
+| Dataset | Shots | Diagonal | p = 0% | p = 0.1% | p = 0.3% | p = 1% | p = 3% |
+|---|---|---|---|---|---|---|---|
+| Moons | exact | set to 1 | 91.2 | 87.5 | 86.3 | 85.2 | 83.0 |
+| Moons | exact | measured | 91.2 | 91.2 | 91.1 | 90.7 | 89.1 |
+| Moons | 1024 | set to 1 | 82.4 | 77.7 | 81.6 | 83.7 | 78.5 |
+| Moons | 1024 | measured | 82.4 | 80.8 | 80.1 | 78.1 | 69.8 |
+| Circles | exact | set to 1 | 81.6 | 81.6 | 81.6 | 81.4 | 80.0 |
+| Circles | exact | measured | 81.6 | 81.6 | 81.6 | 81.3 | 75.9 |
+| Circles | 1024 | set to 1 | 81.5 | 81.3 | 81.2 | 81.2 | 78.2 |
+| Circles | 1024 | measured | 81.5 | 81.4 | 81.2 | 81.1 | 76.5 |
+| Breast cancer | exact | set to 1 | 93.8 | 88.9 | 87.0 | 83.7 | 71.5 |
+| Breast cancer | exact | measured | 93.8 | 93.8 | 93.8 | 93.4 | 92.3 |
+| Breast cancer | 1024 | set to 1 | 86.1 | 80.3 | 82.0 | 83.5 | 72.7 |
+| Breast cancer | 1024 | measured | 86.1 | 83.0 | 80.4 | 77.3 | 67.7 |
+<!--/t-->
+
+- **Mechanism.** Gate noise shrinks all kernel entries, including the diagonal, whose mean on moons falls to
+  <!--n:supplement/noise/moons/zz-tuned/0.001/exact/measured/diagonal-->0.88<!--/n--> at p = 0.1% and <!--n:supplement/noise/moons/zz-tuned/0.01/exact/measured/diagonal-->0.30<!--/n--> at p = 1%. Setting only the diagonal back to 1 adds roughly a multiple of the identity,
+  which acts as a strong regularization and cancels the benefit of a large C. With shots, the added term first costs
+  accuracy as well and then helps, because it makes the matrix positive definite: with 1024 shots, the smallest
+  eigenvalue on moons rises from <!--n:supplement/noise/moons/zz-tuned/0/1024/one/eigenvalue-->-0.35<!--/n--> at p = 0 to <!--n:supplement/noise/moons/zz-tuned/0.01/1024/one/eigenvalue-->+0.35<!--/n--> at p = 1%.
+- **Shots and gate noise together** do cost accuracy, because the signal shrinks and the sampling error does not. With
+  1024 shots and a measured diagonal, the accuracy falls steadily with the noise on all three datasets.
+- **Angle map.** The protocol's rule also made the shallow angle map look much more robust than the ZZ map
+  (<!--n:noise/breast_cancer/angle/0.01/exact/change-->-0.9 pp<!--/n--> against <!--n:noise/breast_cancer/zz-tuned/0.01/exact/change-->-10.2 pp<!--/n--> on breast_cancer at p = 1%). With a measured diagonal, the changes are
+  <!--n:supplement/noise/breast_cancer/angle/0.01/exact/measured/change-->-0.1 pp<!--/n--> and <!--n:supplement/noise/breast_cancer/zz-tuned/0.01/exact/measured/change-->-0.5 pp<!--/n-->. A clear gap appears only at p = 3%, where the ZZ map changes by <!--n:supplement/noise/moons/zz-tuned/0.03/exact/measured/change-->-2.2 pp<!--/n-->, <!--n:supplement/noise/circles/zz-tuned/0.03/exact/measured/change-->-5.7 pp<!--/n--> and
+  <!--n:supplement/noise/breast_cancer/zz-tuned/0.03/exact/measured/change-->-1.5 pp<!--/n--> (moons, circles, breast_cancer) and the angle map hardly at all.
+- **Agreement with other work.** Bhalgami (arXiv:2610.42029) and Siraj B et al. (arXiv:2611.05442) found that gate noise
+  alone costs little and finite shots much more. Our results agree with both on moons and breast_cancer. On circles,
+  where tuning chose a small C, neither costs much up to p = 1%.
+- **Limits.** The fixed and the adaptive ZZ kernel were not repeated, so their noise columns above still contain the effect
+  of the rule. The follow-up ran on Linux. Its rows with a diagonal of 1 repeat the study with the same random numbers
+  and agree with it closely.
 
 ## RQ5. Can diagnostics tell the kernels apart before training?
 
@@ -272,7 +324,7 @@ test sample.
   test.
 - The mean of the kernel entries is not enough. It is <!--n:kernel/moons/v1-bug/exact/mean-->0.0625<!--/n--> for the
   bug, the same as for random states (1/16), and <!--n:kernel/moons/zz-fixed/exact/mean-->0.0702<!--/n--> for the
-  unscaled ZZ kernel on moons. The old paper read such values as a nearly uniform kernel. The diagonal
+  unscaled ZZ kernel on moons. Version 3 of the paper read such values as a nearly uniform kernel. The diagonal
   (error <!--n:kernel/moons/v1-bug/exact/diagonal_error-->0.938<!--/n--> for the bug, 0 for the others) and the
   spread of the entries (0 against <!--n:kernel/moons/zz-fixed/exact/std-->0.0714<!--/n-->) separate the two. One
   circuit K(x, x) would have exposed the bug.
@@ -291,20 +343,43 @@ test sample.
   [tables/diagnostic_correlations.csv]. Yet training the bandwidths to maximize it did not
   raise accuracy; see RQ1.
 
-## Claims of the old paper
+## Second platform
+
+*Outside the protocol, done after both studies* [[supplement/second_platform.py](../supplement/second_platform.py),
+supplement/results/platforms_summary.json]. All main runs of both studies were repeated on Linux x86-64 (Intel) with the
+same code, library versions and selected hyperparameters. The studies ran on macOS arm64 (Apple M1).
+
+- **Models without a network** (SVMs and logistic regression): <!--n:supplement/platforms/svm_and_logreg/identical-->806<!--/n--> of <!--n:supplement/platforms/svm_and_logreg/runs-->810<!--/n--> runs have the same accuracy. The
+  others differ by one test sample.
+- **Networks:** <!--n:supplement/platforms/networks/different-->141<!--/n--> of <!--n:supplement/platforms/networks/runs-->900<!--/n--> runs differ, by up to <!--n:supplement/platforms/networks/largest-->10.0 pp<!--/n-->, because training amplifies rounding
+  errors. The means over 30 seeds change by at most <!--n:supplement/platforms/networks/largest_mean-->0.6 pp<!--/n-->.
+- **Conclusions:** <!--n:supplement/platforms/tests/same-->33<!--/n--> of the <!--n:supplement/platforms/tests-->36<!--/n--> conclusions of the planned tests are the same. In the other three the
+  difference hardly changes, but a p-value crosses the 5% level:
+
+<!--t:supplement_platforms-->
+| Comparison | Dataset | Study | Apple M1, macOS | Intel, Linux |
+|---|---|---|---|---|
+| Hybrid VQC − QSVM, tuned ZZ | Circles | First study | -1.5 pp, p < 0.001, QSVM, tuned ZZ better, within margin | -1.6 pp, p < 0.001, QSVM, tuned ZZ better |
+| Hybrid VQC − VQC, frozen circuit | Circles | Confirmation run | +1.1 pp, p = 0.007, Hybrid VQC better, within margin | +0.9 pp, p = 0.151, equivalent |
+| Hybrid VQC − VQC, classical layer | Moons | Confirmation run | -1.0 pp, p = 0.060, equivalent | -1.0 pp, p = 0.044, VQC, classical layer better, within margin |
+<!--/t-->
+
+All conclusions about RQ1 and about breast_cancer are the same on both platforms.
+
+## Claims of version 3 of the paper
 
 | Claim | Status | Evidence |
 |---|---|---|
 | QSVM accuracy is 50.0% ± 0.0% | **Falls** | Artifact of the readout bug; the unchanged v1 code gives 1/16 for every kernel entry [results/v1_original/results.json] |
-| The QSVM is unstable and collapses in four of six runs | **Falls** | The two F1 values are those of a constant prediction; the unchanged v1 code gives both on these seeds [results/v1_original/kernel_scores.json]. The tuned ZZ kernel varies less than the VQC on moons (standard deviation <!--n:main/moons/zz-tuned/std-->1.3%<!--/n--> against <!--n:main/moons/vqc/std-->2.7%<!--/n-->, confirmation run <!--n:confirmation/main/moons/zz-tuned/std-->1.2%<!--/n--> against <!--n:confirmation/main/moons/vqc/std-->2.1%<!--/n-->) and circles (<!--n:main/circles/zz-tuned/std-->0.9%<!--/n--> against <!--n:main/circles/vqc/std-->1.5%<!--/n-->, confirmation run <!--n:confirmation/main/circles/zz-tuned/std-->1.0%<!--/n--> against <!--n:confirmation/main/circles/vqc/std-->1.3%<!--/n-->) |
+| The QSVM is unstable and collapses in four of six runs | **Falls** | The two F1 values are those of a constant prediction; which one appears depends on which class has one training sample fewer ([details](../docs/paper_alignment.md#which-f1-score-a-run-gets)). With a tuned scale the ZZ kernel varies less than the VQC on moons (standard deviation <!--n:main/moons/zz-tuned/std-->1.3%<!--/n--> against <!--n:main/moons/vqc/std-->2.7%<!--/n-->, confirmation run <!--n:confirmation/main/moons/zz-tuned/std-->1.2%<!--/n--> against <!--n:confirmation/main/moons/vqc/std-->2.1%<!--/n-->, p = <!--n:supplement/variance/confirmation/moons-->0.004<!--/n-->) and no more on circles (<!--n:main/circles/zz-tuned/std-->0.9%<!--/n--> against <!--n:main/circles/vqc/std-->1.5%<!--/n-->, confirmation run <!--n:confirmation/main/circles/zz-tuned/std-->1.0%<!--/n--> against <!--n:confirmation/main/circles/vqc/std-->1.3%<!--/n-->, p = <!--n:supplement/variance/confirmation/circles-->0.072<!--/n-->). The p-values are from Pitman–Morgan tests outside the protocol [supplement/extra_checks.py] |
 | The fixed ZZFeatureMap fails on this task | **Holds, for another reason** | <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons; the kernel is close to that of random states, not uniform, and tuning the feature scale removes the failure |
-| The VQC is the more reliable model | **Falls as a general claim** | On the unscaled features of the paper the VQC is ahead of the fixed ZZ kernel (<!--n:main/moons/vqc-raw/accuracy-->72.5%<!--/n--> against <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons), but both are far below their tuned versions. With a tuned scale the ZZ kernel is equivalent to the VQC on moons and circles (confirmation run) and varies less |
+| The VQC is the more reliable model | **Falls as a general claim** | On the unscaled features of version 3 the VQC is ahead of the fixed ZZ kernel (<!--n:main/moons/vqc-raw/accuracy-->72.5%<!--/n--> against <!--n:main/moons/zz-fixed/accuracy-->58.5%<!--/n--> on moons), but both are far below their tuned versions. With a tuned scale the ZZ kernel is equivalent to the VQC on moons and circles (confirmation run) and varies less on moons |
 | The VQC reaches 81.1% ± 5.8% | **Changes** | With the listed hyperparameters <!--n:replication/paper_protocol/vqc-->69.4% ± 8.8%<!--/n-->, with the unchanged v1 code <!--n:replication/v1_original/vqc-->79.7% ± 8.7%<!--/n-->; tuned and on new seeds <!--n:main/moons/vqc/accuracy-->90.6%<!--/n--> (first study) and <!--n:confirmation/main/moons/vqc/accuracy-->91.7%<!--/n--> (confirmation run) |
-| The VQC succeeds because circuit and readout co-adapt | **Partly** | Training the circuit adds <!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons and <!--n:confirmation/diff/circles/vqc/vqc-frozen-->+1.1 pp<!--/n--> on circles in the confirmation run, but a classical layer of the same size does equally well (RQ3) |
+| The VQC succeeds because circuit and readout co-adapt | **Partly** | Training the circuit adds <!--n:confirmation/diff/moons/vqc/vqc-frozen-->+1.8 pp<!--/n--> on moons in the confirmation run. On circles the benefit is not robust, and a classical layer of the same size does equally well (RQ3) |
 | The RBF-SVM beats both quantum models | **Partly** | It has the highest mean of the three on moons and circles in both studies, but in the confirmation run both quantum models are within 2 pp of it there. breast_cancer is undecided |
 | The RBF-SVM exceeds 85% on all six seeds | **Falls** | Its lowest value on these seeds is <!--n:replication/paper_protocol/svm/minimum-->80.0%<!--/n--> [results/paper_protocol/per_seed.csv] |
 | Fixed feature maps need adaptation or pre-screening | **Partly** | Tuning one scale suffices; training bandwidths adds nothing. Screening detects broken kernels but does not predict accuracy (RQ5) |
-| Results are bit-for-bit reproducible on every platform | **Changes** | On one machine <!--n:verify/identical-->1170<!--/n--> of <!--n:verify/runs-->1170<!--/n--> repeated runs were identical, and the replication gives the same accuracies on Linux and macOS (only the adaptive kernel differs from release 2.0.0, because its search was fixed; the old code gives the old values on both). But training amplifies rounding: two equivalent simulations of the VQC disagree in <!--n:implementation/different-->40<!--/n--> of <!--n:implementation/fits-->250<!--/n--> fits, by up to <!--n:implementation/largest-->9.6 pp<!--/n-->, with a mean difference of <!--n:implementation/mean-->+0.02 pp<!--/n--> [results/study/implementation_check.json] |
+| Results are bit-for-bit reproducible on every platform | **Changes** | On one machine <!--n:verify/identical-->1170<!--/n--> of <!--n:verify/runs-->1170<!--/n--> repeated runs were identical, and the replication gives the same accuracies on Linux and macOS (only the adaptive kernel differs from release 2.0.0, because its search was fixed; the old code gives the old values on both). But training amplifies rounding: two equivalent simulations of the VQC disagree in <!--n:implementation/different-->40<!--/n--> of <!--n:implementation/fits-->250<!--/n--> fits, by up to <!--n:implementation/largest-->9.6 pp<!--/n-->, with a mean difference of <!--n:implementation/mean-->+0.02 pp<!--/n--> [results/study/implementation_check.json]. Between macOS and Linux, <!--n:supplement/platforms/networks/different-->141<!--/n--> of <!--n:supplement/platforms/networks/runs-->900<!--/n--> network runs differ ([second platform](#second-platform)) |
 | Quantum advantage is not automatic | **Consistent** | Nothing here shows an advantage; four simulated qubits cannot decide the question |
 
 ## Limitations
@@ -313,7 +388,7 @@ test sample.
   dataset, one ansatz and one encoding for the VQC. Nothing here supports or excludes a quantum advantage.
 - **breast_cancer.** Its splits share samples. With the corrected test only differences of several points are
   detectable, so most comparisons there are undecided. "Undecided" is not "equal".
-- **Preprocessing.** The pipeline of the paper creates much of the scale problem: it expands to degree 3 and
+- **Preprocessing.** The pipeline inherited from version 3 creates much of the scale problem: it expands to degree 3 and
   does not standardize afterwards. Standardizing would not be enough for the ZZ kernel, which reaches
   <!--n:sweep/moons/zz-tuned/1-->63.3%<!--/n--> on moons at scale 1.
 - **Equal budgets** means equal numbers of candidates, not equal computing time or search dimensions. The
@@ -332,7 +407,8 @@ test sample.
   not. This favours the networks slightly.
 - **Equivalence.** The margin of 2 pp is a convention set in the protocol. Equivalence tests are not
   corrected for multiplicity.
-- **Noise.** Only depolarizing noise. The VQC is not retrained under noise, and C was tuned on exact kernels.
+- **Noise.** Only depolarizing noise. The VQC is not retrained under noise, and C was tuned on exact kernels. The
+  protocol's diagonal of 1 distorts the results of the noisy kernels (RQ4).
 - **Corrected t-test.** Its approximation is usually applied to training sets 5 to 10 times larger than the
   test set (Nadeau & Bengio 2003); here the ratio is 3.5.
 - **Diagnostic rule.** Its threshold was set on the tuning seeds of the same datasets, for four qubits.
@@ -343,6 +419,7 @@ test sample.
 - The protocol of the first study was pushed to GitHub together with its results. That it came first follows only
   from the order of the commits ([protocol](../docs/protocol.md#10-changes-after-the-first-version)). The plan of the
   confirmation run was pushed at <!--n:confirmation/plan/pushed-->2026-12-23 13:43:34 UTC<!--/n-->, before its first task finished at <!--n:confirmation/tune/first-->2026-12-23 13:44:47 UTC<!--/n-->.
-- The raw outputs behind the tables of the old paper are not in the repository. That its VQC numbers came
-  from the repository settings is an inference from the replication.
+- The raw outputs behind the tables of version 3 are not in the repository. That its VQC numbers came
+  from the repository settings is an inference from the replication, and two of its F1 values could not be
+  reproduced ([details](../docs/paper_alignment.md#which-f1-score-a-run-gets)).
 - Some related work was read only in part or as an abstract; [related_work.md](related_work.md) says which.

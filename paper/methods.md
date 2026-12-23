@@ -153,7 +153,9 @@ wins, and the density of a class is its noiseless curve blurred by the known noi
   4, doubled, and the VQC 60.
 - The noisy kernel P(0000) of the compute-uncompute circuit is computed as Tr[ρ(x)E(y)] from one forward and
   one backward propagation per sample and agrees with the simulated full circuit to 10⁻¹² (tested). Pairs
-  i < j are measured and mirrored; the diagonal is set to 1.
+  i < j are measured and mirrored; the diagonal is set to 1. This rule, and not the noise, causes most of the losses
+  of the tuned ZZ kernel under gate noise. A follow-up outside the protocol uses the measured diagonal instead
+  ([findings](findings.md#gate-noise-and-the-diagonal-of-the-kernel)).
 - Finite shots draw every kernel entry from a binomial distribution and the VQC outcomes from a
   multinomial distribution, with independent random streams per seed, noise level and number of shots.
 - Kernel matrices from finite shots can be indefinite. They are passed to the SVM unchanged.
@@ -171,7 +173,7 @@ four-qubit states drawn with the same seed.
 
 Entries in [references.bib](references.bib): breast_cancer data `street1993`, centered alignment `cortes2012`,
 PennyLane `bergholm2018`, PyTorch `paszke2019`, scikit-learn `pedregosa2011`, tests `nadeau2003`, `holm1979`
-and `schuirmann1987`, the paper under revision `rasidi2025`.
+and `schuirmann1987`, version 3 of the paper `rasidi2025` and version 4 `rasidi2026`.
 
 ## Reproducibility
 
@@ -181,7 +183,10 @@ All main runs of both studies were repeated: <!--n:verify/identical-->1170<!--/n
 confirmation run gave identical metrics. `scripts/recompute_independently.py` does not use
 the package and reproduces <!--n:independent/identical-->357<!--/n--> of
 <!--n:independent/runs-->360<!--/n--> kernel runs exactly, the others to one test sample, and all primary
-p-values. Commands:
+p-values.
+
+These repetitions ran on the same computer. On a second platform (Linux x86-64), <!--n:supplement/platforms/svm_and_logreg/identical-->806<!--/n--> of <!--n:supplement/platforms/svm_and_logreg/runs-->810<!--/n--> runs without a
+network are identical, and <!--n:supplement/platforms/networks/different-->141<!--/n--> of <!--n:supplement/platforms/networks/runs-->900<!--/n--> network runs differ ([findings](findings.md#second-platform)). Commands:
 
 ```bash
 python -m qml_app.main study tune
