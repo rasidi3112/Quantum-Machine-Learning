@@ -1,5 +1,6 @@
 # Exact versions used for the reports in results/ (Python 3.12 or newer).
 # For other versions, install from pyproject.toml: pip install -e .
+jinja2==3.1.6
 joblib==1.6.0
 matplotlib==3.11.2
 numpy==2.5.5

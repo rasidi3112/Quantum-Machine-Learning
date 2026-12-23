@@ -135,6 +135,12 @@ off-diagonal entries, centered kernel-target alignment, and the effective rank e
 entropy of the normalized eigenvalues. The effective rank is compared with that of n Haar-random
 four-qubit states drawn with the same seed.
 
+## References
+
+Entries in [references.bib](references.bib): breast_cancer data `street1993`, centered alignment `cortes2012`,
+PennyLane `bergholm2018`, PyTorch `paszke2019`, scikit-learn `pedregosa2011`, tests `nadeau2003`, `holm1979`
+and `schuirmann1987`, the paper under revision `rasidi2025`.
+
 ## Reproducibility
 
 Every task is a function of the design, the frozen hyperparameters and its seed, and runs in one thread.

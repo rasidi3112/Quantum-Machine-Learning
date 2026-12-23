@@ -99,7 +99,8 @@ Primary comparisons [tables/primary_comparisons.csv, figures/primary_comparisons
 
 ## RQ2. VQC, QSVM and classical models with equal tuning budgets
 
-**No quantum model is significantly better than the RBF-SVM on any dataset. The VQC is slightly worse on two.**
+**Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM on any dataset. The VQC is
+slightly worse on two.**
 
 - *Primary.* VQC against RBF-SVM: <!--n:diff/moons/vqc/rbf-->-2.1 pp<!--/n-->
   (<!--n:diff/moons/vqc/rbf/ci-->-3.1 to -1.1<!--/n-->, p = <!--n:diff/moons/vqc/rbf/holm-->0.003<!--/n-->) on moons,

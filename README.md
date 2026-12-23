@@ -56,7 +56,7 @@ candidates on separate seeds, and the [protocol](docs/protocol.md) was fixed bef
 
 - **The ZZFeatureMap fails because of the feature scale**, to which it is unusually sensitive. Tuning the scale
   adds <!--n:diff/moons/zz-tuned/zz-fixed-->+33.0 pp<!--/n--> on moons. The VQC needs it as well (<!--n:diff/moons/vqc/vqc-raw-->+18.1 pp<!--/n-->).
-- **No quantum model is significantly better than the RBF-SVM.** The VQC is worse on moons and circles.
+- **Neither the VQC nor the tuned ZZ kernel is significantly better than the RBF-SVM.** The VQC is worse on two datasets.
 - **Training the circuit helps on moons** (<!--n:diff/moons/vqc/vqc-frozen-->+3.5 pp<!--/n--> over a frozen random circuit) but not
   measurably on circles. A classical layer of the same size does as well on both.
 - **These numbers are for exact simulation.** 1024 shots per kernel entry change the tuned ZZ kernel by
