@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version
 from itertools import product
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -167,7 +168,8 @@ def _finished(
         yield from ((key, worker(**key)) for key in keys)
         return
     os.environ.update(dict.fromkeys(_THREAD_VARIABLES, "1"))
-    with ProcessPoolExecutor(workers, initializer=_start_worker) as pool:
+    # Forked workers would inherit the thread state of PyTorch and can deadlock on Linux.
+    with ProcessPoolExecutor(workers, get_context("spawn"), initializer=_start_worker) as pool:
         futures = {pool.submit(worker, **key): key for key in keys}
         for future in as_completed(futures):
             yield futures[future], future.result()

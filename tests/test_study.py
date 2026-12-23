@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from multiprocessing import current_process
 from pathlib import Path
 
 import pandas as pd
@@ -119,6 +120,17 @@ def test_interrupted_stage_resumes_and_drops_outdated_tasks(tmp_path):
     path.write_text("\n".join(lines))
     run_tasks(_square, [{"value": v} for v in (0, 1, 2)], path, workers=1)
     assert load_rows(path).to_dict("list") == {"value": [0, 1, 2], "square": [0, -1, 4]}
+
+
+def _process_type(value: int) -> list[dict[str, str]]:
+    return [{"process": type(current_process()).__name__}]
+
+
+def test_workers_do_not_inherit_threads(tmp_path):
+    """Forked workers copy the thread state of PyTorch and can deadlock on Linux."""
+    path = tmp_path / "stage.jsonl"
+    run_tasks(_process_type, [{"value": 0}], path, workers=2)
+    assert load_rows(path)["process"].tolist() == ["SpawnProcess"]
 
 
 def test_stage_order_and_frozen_hyperparameters(study, tuned, tmp_path):
