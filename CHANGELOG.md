@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.1.0
+
+Aligns the repository with version 4 of the paper ([10.5281/zenodo.25580196](https://doi.org/10.5281/zenodo.25580196)),
+which refers to version 3.0.0 of the code. Results, study designs and decision rules are unchanged.
+
+### Fixed
+
+- **RQ4.** `paper/findings.md` blamed gate noise for losses of the tuned ZZ kernel that come from the protocol's rule to
+  set the diagonal of noisy training kernels to 1. With a measured diagonal, gate noise of up to 1% alone costs little.
+- **RQ3.** The benefit of training the circuit is described as confirmed only on moons. On circles it is not
+  significant on a second platform.
+- **F1-scores of the old kernel.** `docs/paper_alignment.md` said that rounding decides them. The number of training
+  samples per class does. Two F1-scores of version 3 of the paper are not reproduced.
+
+### Added
+
+- Version 4 of the paper (`paper/Quantum_Machine_Learning_V4.pdf`, `paper/latex/`) and its supplement (`supplement/`),
+  unchanged as published. `report` also fills in numbers from `supplement/results/`.
+- Section 12 of the protocol, which lists the analyses outside the protocol.
+- Siraj B et al. 2026 in the related work, and the result with 16 seeds of Kakavand et al. 2026.
+
+### Changed
+
+- Title, DOI and citation of the paper are those of version 4. Version 3 is cited as the version it replaces.
+
+### Removed
+
+- ORCID in `CITATION.cff`.
+
 ## 3.0.0
 
 A study with 30 new seeds, three datasets and a protocol committed before the main runs, and a confirmation

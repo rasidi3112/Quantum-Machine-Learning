@@ -7,7 +7,6 @@ authors:
     given-names: "Ahmad"
     email: "rasidi.basit@gmail.com"
     affiliation: "Independent Researcher"
-    orcid: "https://orcid.org/0009-0007-3045-9559"
 abstract: >-
   A benchmark of a hybrid variational quantum classifier, fidelity quantum kernel
   SVMs and classical models on small binary classification tasks. The protocol was
@@ -24,13 +23,15 @@ keywords:
   - reproducibility
 license: MIT
 repository-code: "https://github.com/rasidi3112/Quantum-Machine-Learning"
-version: "3.0.0"
+version: "3.1.0"
 preferred-citation:
   type: article
   authors:
     - family-names: "Rasidi"
       given-names: "Ahmad"
-  title: "Reproducible Benchmarks Reveal Instability of Quantum Kernel Methods versus Stability of Hybrid Variational Classifiers on NISQ Simulators"
+      affiliation: "Independent Researcher"
+  title: "Reproducible Benchmarks Reveal Feature-Scale Sensitivity of Quantum Kernel Methods and Hybrid Variational Classifiers on NISQ Simulators"
   journal: "Zenodo"
-  year: 2025
-  doi: "10.5281/zenodo.17644225"
+  year: 2026
+  version: "4"
+  doi: "10.5281/zenodo.25580196"
